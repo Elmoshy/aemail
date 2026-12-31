@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Æ Mail</string>
+    <string name="new_mail_channel_name">New Mail</string>
+    <string name="new_mail_channel_desc">Instant push notifications for incoming Gmail messages</string>
+</resources>

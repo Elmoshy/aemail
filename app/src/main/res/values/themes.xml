@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.LiteMail" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

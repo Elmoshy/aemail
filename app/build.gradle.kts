@@ -3,8 +3,6 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
-    // Uncomment after adding app/google-services.json from Firebase Console:
-    // alias(libs.plugins.google.services)
 }
 
 android {
@@ -23,10 +21,39 @@ android {
         }
     }
 
+    val keystorePath = System.getenv("KEYSTORE_FILE")
+    val keystorePassword = System.getenv("KEYSTORE_PASSWORD")
+    val keyAliasName = System.getenv("KEY_ALIAS")
+    val keyAliasPassword = System.getenv("KEY_PASSWORD")
+    val hasFixedKeystore = !keystorePath.isNullOrBlank() &&
+        !keystorePassword.isNullOrBlank() &&
+        !keyAliasName.isNullOrBlank() &&
+        !keyAliasPassword.isNullOrBlank() &&
+        file(keystorePath).exists()
+
+    signingConfigs {
+        if (hasFixedKeystore) {
+            create("fixed") {
+                storeFile = file(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = keyAliasName
+                keyPassword = keyAliasPassword
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (hasFixedKeystore) {
+                signingConfig = signingConfigs.getByName("fixed")
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasFixedKeystore) {
+                signingConfig = signingConfigs.getByName("fixed")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -71,22 +98,18 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
 
-    // Gmail REST API networking
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.gson)
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
     implementation(libs.gson)
 
-    // Offline cache for instant app startup
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
 
-    // 1-click Google OAuth2 Sign-In
     implementation(libs.play.services.auth)
 
-    // Instant zero-battery Push via FCM
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
 }

@@ -234,6 +234,7 @@ class PushService : Service() {
             .setSmallIcon(R.drawable.ic_stat_mail)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(if (minimal) getString(R.string.push_service_short) else text)
+            .setSubText(null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -319,7 +320,7 @@ class PushService : Service() {
     private fun notifyProblem(text: String) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (!canNotify()) return
-        val notification = NotificationCompat.Builder(this, App.CHANNEL_SERVICE)
+        val notification = NotificationCompat.Builder(this, App.CHANNEL_SYSTEM)
             .setSmallIcon(R.drawable.ic_stat_mail)
             .setContentTitle(getString(R.string.push_section))
             .setContentText(text)

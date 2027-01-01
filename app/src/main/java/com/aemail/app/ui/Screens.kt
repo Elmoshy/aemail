@@ -2,6 +2,7 @@ package com.aemail.app.ui
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.webkit.WebResourceRequest
@@ -348,10 +349,12 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
                         }
                     },
                     actions = {
-                        IconButton(onClick = { vm.selectAll() }) {
+                        IconButton(onClick = { vm.toggleSelectAll() }) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_select_all),
-                                contentDescription = stringResource(R.string.select_all)
+                                contentDescription = stringResource(
+                                    if (vm.allSelected()) R.string.deselect_all else R.string.select_all
+                                )
                             )
                         }
                         IconButton(onClick = { vm.archiveSelected() }) {
@@ -912,6 +915,17 @@ private fun SettingsScreen(state: UiState, vm: MailViewModel) {
                 }
                 Switch(checked = state.pushMinimal, onCheckedChange = { vm.setPushMinimal(it) })
             }
+            Text(
+                text = stringResource(R.string.push_notification_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Start) {
+                TextButton(onClick = { openNotificationSettings(context) }) {
+                    Text(stringResource(R.string.push_notification_settings))
+                }
+            }
 
             HorizontalDivider()
 
@@ -1042,6 +1056,17 @@ private fun SectionTitle(text: String) {
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)
     )
+}
+
+private fun openNotificationSettings(context: Context) {
+    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+    } else {
+        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(Uri.parse("package:" + context.packageName))
+    }
+    runCatching { context.startActivity(intent) }
 }
 
 private fun openBatterySettings(context: Context) {

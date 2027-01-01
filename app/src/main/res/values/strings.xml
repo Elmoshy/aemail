@@ -100,6 +100,11 @@
     <string name="state_fgs_failed">النظام قفل الخدمة</string>
     <string name="push_no_account">محتاج تسجيل دخول تاني</string>
     <string name="push_service_short">ÆMail شغال</string>
+    <string name="deselect_all">إلغاء تحديد الكل</string>
+    <string name="channel_system">تنبيهات النظام</string>
+    <string name="channel_system_desc">إشعارات الأعطال والتشخيص</string>
+    <string name="push_notification_settings">إعدادات إشعارات النظام</string>
+    <string name="push_notification_note">أندرويد مش بيسمح بإخفاء إشعار الخدمة بالكامل، لكن تقدر تقفل قناة «البوش شغّال» من إعدادات إشعارات النظام والتطبيق هيفضل متابع بريدك.</string>
     <string name="push_minimal_title">إخفاء تفاصيل إشعار الخدمة</string>
     <string name="push_minimal_desc">يسيب إشعار صغير مكتوب فيه ÆMail شغال بس</string>
     <string name="push_needs_permission">محتاج إذن قراءة البريد كامل عشان البوش يشتغل</string>

@@ -80,10 +80,23 @@ class App : Application() {
         ).apply {
             description = text.getString(R.string.channel_service_desc)
             setShowBadge(false)
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
+        }
+
+        val system = NotificationChannel(
+            CHANNEL_SYSTEM,
+            text.getString(R.string.channel_system),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = text.getString(R.string.channel_system_desc)
+            setShowBadge(false)
         }
 
         manager.createNotificationChannel(mail)
         manager.createNotificationChannel(service)
+        manager.createNotificationChannel(system)
     }
 
     companion object {
@@ -92,6 +105,7 @@ class App : Application() {
 
         const val CHANNEL_MAIL = "mail"
         const val CHANNEL_SERVICE = "service"
+        const val CHANNEL_SYSTEM = "system"
         const val CHANNEL_CRASH = "crash"
         private const val CRASH_ID = 4242
     }

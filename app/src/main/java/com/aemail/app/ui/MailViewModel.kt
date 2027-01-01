@@ -464,6 +464,33 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Select all, then the same button clears everything and leaves selection mode. */
+    fun toggleSelectAll() {
+        _state.update { state ->
+            val rows = rowsOf(state)
+            val all = rows.map { it.id }.toSet()
+            when {
+                all.isEmpty() -> state.copy(selectionMode = false, selected = emptySet())
+                state.selected.containsAll(all) -> state.copy(selectionMode = false, selected = emptySet())
+                else -> state.copy(selectionMode = true, selected = all)
+            }
+        }
+    }
+
+    fun allSelected(): Boolean {
+        val state = _state.value
+        val all = rowsOf(state).map { it.id }.toSet()
+        return all.isNotEmpty() && state.selected.containsAll(all)
+    }
+
+    private fun rowsOf(state: UiState): List<MailItem> = when (state.screen) {
+        Screen.SENT -> state.sent
+        Screen.TRASH -> state.trash
+        Screen.ARCHIVE -> state.archive
+        Screen.SPAM -> state.spam
+        else -> state.inbox
+    }
+
     fun selectAll() {
         _state.update { state ->
             val rows = when (state.screen) {

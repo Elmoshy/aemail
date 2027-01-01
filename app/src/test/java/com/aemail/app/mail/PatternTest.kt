@@ -44,7 +44,7 @@ class PatternTest {
 
     @Test
     fun existsLineIsRead() {
-        assertEquals(7, ImapProtocol.existsCount("* 7 EXISTS"))
+        assertEquals(7, ImapProtocol.existsCount("* 7 EXISTS") as Int?)
         assertNull(ImapProtocol.existsCount("a1 OK done"))
     }
 
@@ -66,6 +66,6 @@ class PatternTest {
         )
         val url = Base64Codec.encodeUrl(byteArrayOf(0xFB.toByte(), 0xFF.toByte(), 0xBF.toByte()))
         assertEquals("-_-_", url)
-        assertEquals(3, Base64Codec.decode(url).size)
+        assertEquals(3L, Base64Codec.decode(url).size.toLong())
     }
 }

@@ -89,7 +89,7 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putString(KEY_TRANSCRIPT, value).apply()
 
     var pushMinimalNotification: Boolean
-        get() = prefs.getBoolean(KEY_PUSH_MIN_NOTIF, false)
+        get() = prefs.getBoolean(KEY_PUSH_MIN_NOTIF, true)
         set(value) = prefs.edit().putBoolean(KEY_PUSH_MIN_NOTIF, value).apply()
 
     var lastCrash: String?

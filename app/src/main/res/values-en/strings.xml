@@ -100,6 +100,11 @@
     <string name="state_fgs_failed">The system stopped the service</string>
     <string name="push_no_account">Needs signing in again</string>
     <string name="push_service_short">ÆMail is running</string>
+    <string name="deselect_all">Clear selection</string>
+    <string name="channel_system">System notices</string>
+    <string name="channel_system_desc">Failure and diagnostic notices</string>
+    <string name="push_notification_settings">System notification settings</string>
+    <string name="push_notification_note">Android does not let an app hide its service notice completely, but you can turn off the "Push is running" channel in the system notification settings and the app keeps watching your mail.</string>
     <string name="push_minimal_title">Hide service details</string>
     <string name="push_minimal_desc">Keeps a small notice that says ÆMail is running only</string>
     <string name="push_needs_permission">Push needs the full mail permission</string>

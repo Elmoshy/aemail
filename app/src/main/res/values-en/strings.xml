@@ -129,6 +129,7 @@
     <string name="version">Version</string>
     <string name="error_generic">Something went wrong</string>
     <string name="error_rate_limit">Google is refusing requests for a moment (usage limit reached). Retrying shortly — wait a moment and refresh.</string>
+    <string name="diag_language">Language:</string>
     <string name="diag_api_calls">Google calls in the last minute:</string>
     <string name="diag_api_last">Last call:</string>
     <string name="error_title">Error details</string>

@@ -224,7 +224,10 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
                     _state.update { it.copy(archive = page.items, archiveNext = page.next, loading = false) }
                 }
                 .onFailure { failure ->
-                    _state.update { it.copy(loading = false, error = fail(failure, "archive")) }
+                    Logs.add("gmail", "archive failed: " + Logs.describe(failure))
+                    _state.update {
+                        it.copy(loading = false, error = if (it.archive.isEmpty()) fail(failure, "archive") else null)
+                    }
                 }
         }
     }
@@ -238,7 +241,10 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
                     _state.update { it.copy(spam = page.items, spamNext = page.next, loading = false) }
                 }
                 .onFailure { failure ->
-                    _state.update { it.copy(loading = false, error = fail(failure, "spam")) }
+                    Logs.add("gmail", "spam failed: " + Logs.describe(failure))
+                    _state.update {
+                        it.copy(loading = false, error = if (it.spam.isEmpty()) fail(failure, "spam") else null)
+                    }
                 }
         }
     }
@@ -275,6 +281,16 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
                 .append(' ').append(string(R.string.diag_last_exists)).append(' ').append(last(settings.pushLastExistsAt)).append('\n')
             append(string(R.string.diag_notified)).append(' ').append(settings.pushNotifyCount)
                 .append(' ').append(string(R.string.diag_last_notify)).append(' ').append(last(settings.pushLastNotifyAt)).append('\n')
+            append(string(R.string.diag_language)).append(' ')
+                .append(
+                    when (settings.language) {
+                        Settings.LANG_AR -> string(R.string.lang_ar)
+                        Settings.LANG_EN -> string(R.string.lang_en)
+                        else -> string(R.string.lang_auto)
+                    }
+                )
+                .append(" — ").append(java.util.Locale.getDefault().toString())
+                .append('\n')
             append(string(R.string.diag_api_calls)).append(' ').append(ApiStats.lastMinute())
                 .append(' ').append(string(R.string.diag_api_last)).append(' ').append(last(ApiStats.lastAt())).append('\n')
             append(string(R.string.diag_poll)).append(' ').append(last(settings.pushLastPollAt))
@@ -354,7 +370,10 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
                     _state.update { it.copy(inbox = page.items, inboxNext = page.next, loading = false) }
                 }
                 .onFailure { failure ->
-                    _state.update { it.copy(loading = false, error = fail(failure, "inbox")) }
+                    Logs.add("gmail", "inbox failed: " + Logs.describe(failure))
+                    _state.update {
+                        it.copy(loading = false, error = if (it.inbox.isEmpty()) fail(failure, "inbox") else null)
+                    }
                 }
         }
         requestMailScope()
@@ -369,7 +388,10 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
                     _state.update { it.copy(sent = page.items, sentNext = page.next, loading = false) }
                 }
                 .onFailure { failure ->
-                    _state.update { it.copy(loading = false, error = fail(failure, "sent")) }
+                    Logs.add("gmail", "sent failed: " + Logs.describe(failure))
+                    _state.update {
+                        it.copy(loading = false, error = if (it.sent.isEmpty()) fail(failure, "sent") else null)
+                    }
                 }
         }
     }

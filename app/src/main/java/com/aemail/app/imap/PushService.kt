@@ -56,6 +56,8 @@ class PushService : Service() {
     @Volatile
     private var client: ImapClient? = null
 
+    private val notified = LinkedHashMap<String, Long>()
+
     override fun attachBaseContext(base: Context) {
         val wrapped = runCatching { LocaleUtil.wrap(base) }.getOrDefault(base)
         super.attachBaseContext(wrapped)
@@ -198,6 +200,17 @@ class PushService : Service() {
         }
     }
 
+    /** Keeps the last ten minutes of message ids so IDLE and the fallback poll never double up. */
+    private fun rememberNotified(id: String): Boolean {
+        val now = System.currentTimeMillis()
+        synchronized(notified) {
+            notified.entries.removeAll { now - it.value > 10 * 60 * 1000L }
+            val previous = notified[id]
+            notified[id] = now
+            return previous == null
+        }
+    }
+
     private fun saveStats(settings: Settings, imap: ImapClient) {
         settings.pushIdleStarts = imap.idleStarts
         settings.pushExistsEvents = imap.existsEvents
@@ -271,9 +284,14 @@ class PushService : Service() {
      * and only then looks for a code and upgrades the same notification.
      */
     private suspend fun notifyMail(mail: NewMail) {
+        val id = mail.gmailId?.takeIf { it.isNotBlank() }
+        if (id != null && !rememberNotified(id)) {
+            Logs.add("push", "already notified " + id + ", skipping")
+            return
+        }
         postMailNotification(mail, null)
-        if (!OtpDetector.hasKeyword(mail.subject)) return
-        val code = runCatching { withTimeout(5000L) { detectCode(mail) } }.getOrNull() ?: return
+        // the notification is already on screen; this only upgrades it when a code is found
+        val code = runCatching { withTimeout(6000L) { detectCode(mail) } }.getOrNull() ?: return
         postMailNotification(mail, code)
     }
 
@@ -309,6 +327,7 @@ class PushService : Service() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(pending)
 
         if (code != null) {

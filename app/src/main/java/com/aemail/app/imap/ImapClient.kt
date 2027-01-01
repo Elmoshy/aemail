@@ -14,6 +14,8 @@ import javax.net.ssl.SSLSocketFactory
 
 class ImapException(message: String) : IOException(message)
 
+data class IdleResult(val count: Int, val added: Int)
+
 data class MailboxInfo(val exists: Int, val uidNext: Long)
 
 /**
@@ -93,11 +95,12 @@ class ImapClient(
      * Sends IDLE and waits until the mailbox count differs from [baseline], the
      * idle window closes, or the connection fails. Returns the new count.
      */
-    fun idleForNewMail(baseline: Int, timeoutMs: Int): Int? {
+    fun idleForNewMail(baseline: Int, timeoutMs: Int): IdleResult? {
         idleStarts++
         lastIdleAt = System.currentTimeMillis()
         val tag = nextTag()
         send("$tag IDLE")
+        var current = baseline
         try {
             // Gmail answers "+ idling" before it accepts the DONE command.
             val startDeadline = System.currentTimeMillis() + IDLE_START_TIMEOUT_MS
@@ -112,22 +115,26 @@ class ImapClient(
             while (true) {
                 val entry = nextEntry(deadline)
                 if (entry.text.startsWith("* BYE")) throw ImapException(entry.text)
+                if (ImapProtocol.isExpunge(entry.text)) {
+                    current = (current - 1).coerceAtLeast(0)
+                    continue
+                }
                 val count = ImapProtocol.existsCount(entry.text)
                 if (count != null) {
                     existsEvents++
                     lastExistsAt = System.currentTimeMillis()
-                    if (count != baseline) {
+                    if (count != current) {
                         send("DONE")
                         runCatching { readBlock(tag) }
-                        return count
+                        return IdleResult(count, (count - current).coerceAtLeast(0))
                     }
                 }
             }
         } catch (e: SocketTimeoutException) {
             // the idle window closed with no change: end the IDLE cleanly
             send("DONE")
-            runCatching { readBlock(tag) }
-            return null
+            readBlock(tag)
+            return if (current != baseline) IdleResult(current, 0) else null
         }
     }
 

@@ -48,9 +48,15 @@ class MailRepository(
 
     private suspend fun item(id: String, token: String): MailItem? {
         synchronized(items) { items[id] }?.let { return it }
-        val fetched = runCatching {
+        val fetched = try {
             GmailMapper.toItem(GmailApi.getMessage(token, id, "metadata"))
-        }.getOrNull()?.takeIf { it.id.isNotBlank() } ?: return null
+        } catch (e: HttpException) {
+            if (e.code == 401 || e.rateLimited) throw e
+            return null
+        } catch (e: java.io.IOException) {
+            return null
+        }
+        if (fetched.id.isBlank()) return null
         synchronized(items) { items[id] = fetched }
         return fetched
     }
@@ -155,6 +161,10 @@ class MailRepository(
         }
     }
 
+    fun clearCache() {
+        synchronized(items) { items.clear() }
+    }
+
     fun forget(id: String) {
         synchronized(items) { items.remove(id) }
     }
@@ -176,7 +186,7 @@ class MailRepository(
     }
 
     suspend fun deleteForever(id: String): Result<Unit> = runCatching {
-        io { withToken { token -> GmailApi.deleteForever(token, id) } }
+        io { GmailApi.deleteForever(auth.imapToken(), id) }
     }
 
     suspend fun send(

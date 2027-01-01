@@ -65,8 +65,8 @@ object GmailMapper {
         if (part == null) return null
         val current = part.optString("mimeType")
         val data = part.optJSONObject("body")?.optString("data").orEmpty()
-        if (current.equals(mimeType, ignoreCase = true) && data.isNotBlank()) {
-            return decode(data)
+        if (part.optString("filename").isBlank() && current.equals(mimeType, ignoreCase = true) && data.isNotBlank()) {
+            return decode(data, charsetOf(part))
         }
         val children = part.optJSONArray("parts") ?: return null
         for (index in 0 until children.length()) {
@@ -99,8 +99,25 @@ object GmailMapper {
         return result
     }
 
-    private fun decode(data: String): String = runCatching {
-        String(Base64Codec.decode(data), Charsets.UTF_8)
+    private fun charsetOf(part: JSONObject): java.nio.charset.Charset {
+        val headers = part.optJSONArray("headers") ?: return Charsets.UTF_8
+        for (index in 0 until headers.length()) {
+            val header = headers.optJSONObject(index) ?: continue
+            if (!header.optString("name").equals("Content-Type", ignoreCase = true)) continue
+            val name = header.optString("value")
+                .split(';')
+                .map { it.trim() }
+                .firstOrNull { it.startsWith("charset=", ignoreCase = true) }
+                ?.substringAfter('=')
+                ?.trim('"', '\'', ' ')
+                ?: break
+            return runCatching { java.nio.charset.Charset.forName(name) }.getOrDefault(Charsets.UTF_8)
+        }
+        return Charsets.UTF_8
+    }
+
+    private fun decode(data: String, charset: java.nio.charset.Charset): String = runCatching {
+        String(Base64Codec.decode(data), charset)
     }.getOrDefault("")
 
     fun displayName(from: String): String {

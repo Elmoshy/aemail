@@ -101,7 +101,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         }
         safeLaunch {
             MailSignal.tick.drop(1).collect {
-                if (_state.value.screen == Screen.INBOX && !_state.value.selectionMode) loadInbox()
+                if (_state.value.screen == Screen.INBOX && !_state.value.selectionMode) loadInbox(force = true)
             }
         }
     }
@@ -347,6 +347,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refresh() {
+        repository.clearCache()
         when (_state.value.screen) {
             Screen.SENT -> loadSent()
             Screen.TRASH -> loadTrash()
@@ -460,11 +461,11 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
             result.onSuccess { page ->
                 _state.update {
                     when (screen) {
-                        Screen.SENT -> it.copy(sent = it.sent + page.items, sentNext = page.next, loadingMore = false)
-                        Screen.TRASH -> it.copy(trash = it.trash + page.items, trashNext = page.next, loadingMore = false)
-                        Screen.ARCHIVE -> it.copy(archive = it.archive + page.items, archiveNext = page.next, loadingMore = false)
-                        Screen.SPAM -> it.copy(spam = it.spam + page.items, spamNext = page.next, loadingMore = false)
-                        else -> it.copy(inbox = it.inbox + page.items, inboxNext = page.next, loadingMore = false)
+                        Screen.SENT -> it.copy(sent = (it.sent + page.items).distinctBy { row -> row.id }, sentNext = page.next, loadingMore = false)
+                        Screen.TRASH -> it.copy(trash = (it.trash + page.items).distinctBy { row -> row.id }, trashNext = page.next, loadingMore = false)
+                        Screen.ARCHIVE -> it.copy(archive = (it.archive + page.items).distinctBy { row -> row.id }, archiveNext = page.next, loadingMore = false)
+                        Screen.SPAM -> it.copy(spam = (it.spam + page.items).distinctBy { row -> row.id }, spamNext = page.next, loadingMore = false)
+                        else -> it.copy(inbox = (it.inbox + page.items).distinctBy { row -> row.id }, inboxNext = page.next, loadingMore = false)
                     }
                 }
             }.onFailure { failure ->
@@ -530,52 +531,55 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun mapRows(change: (List<MailItem>) -> List<MailItem>) {
+        _state.update {
+            it.copy(
+                inbox = change(it.inbox),
+                sent = change(it.sent),
+                trash = change(it.trash),
+                archive = change(it.archive),
+                spam = change(it.spam)
+            )
+        }
+    }
+
+    private fun removeRows(ids: Set<String>) {
+        mapRows { rows -> rows.filterNot { it.id in ids } }
+    }
+
+    private fun setUnread(id: String, unread: Boolean) {
+        mapRows { rows -> rows.map { if (it.id == id) it.copy(unread = unread) else it } }
+    }
+
+    private fun bulk(noticeId: Int?, removes: Boolean, action: suspend (String) -> Result<Unit>) {
+        val ids = _state.value.selected.toList()
+        if (ids.isEmpty()) return
+        finishSelection()
+        safeLaunch {
+            val done = HashSet<String>()
+            var failure: Throwable? = null
+            ids.forEach { id ->
+                action(id).onSuccess { done.add(id) }.onFailure { failure = it }
+            }
+            if (removes) removeRows(done) else done.forEach { setUnread(it, false) }
+            val problem = failure?.let { fail(it) }
+            _state.update { it.copy(notice = if (problem == null) noticeId?.let { res -> string(res) } else null) }
+            refresh()
+            if (problem != null) _state.update { it.copy(error = problem) }
+        }
+    }
+
     private fun finishSelection() {
         _state.update { it.copy(selectionMode = false, selected = emptySet()) }
     }
 
-    fun spamSelected() {
-        val ids = _state.value.selected.toList()
-        if (ids.isEmpty()) return
-        safeLaunch {
-            ids.forEach { id -> repository.spam(id) }
-            finishSelection()
-            _state.update { it.copy(notice = string(R.string.spam_action)) }
-            refresh()
-        }
-    }
+    fun spamSelected() = bulk(R.string.spam_action, true) { repository.spam(it) }
 
-    fun archiveSelected() {
-        val ids = _state.value.selected.toList()
-        if (ids.isEmpty()) return
-        safeLaunch {
-            ids.forEach { id -> repository.archive(id) }
-            finishSelection()
-            _state.update { it.copy(notice = string(R.string.archive)) }
-            refresh()
-        }
-    }
+    fun archiveSelected() = bulk(R.string.archive, true) { repository.archive(it) }
 
-    fun trashSelected() {
-        val ids = _state.value.selected.toList()
-        if (ids.isEmpty()) return
-        safeLaunch {
-            ids.forEach { id -> repository.trash(id) }
-            finishSelection()
-            _state.update { it.copy(notice = string(R.string.delete)) }
-            refresh()
-        }
-    }
+    fun trashSelected() = bulk(R.string.delete, true) { repository.trash(it) }
 
-    fun markReadSelected() {
-        val ids = _state.value.selected.toList()
-        if (ids.isEmpty()) return
-        safeLaunch {
-            ids.forEach { id -> repository.markRead(id, true) }
-            finishSelection()
-            loadInbox()
-        }
-    }
+    fun markReadSelected() = bulk(null, false) { repository.markRead(it, true) }
 
     fun open(id: String) {
         if (id.isBlank()) return
@@ -593,7 +597,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { repository.message(id) }
                 .onSuccess { detail ->
                     _state.update { it.copy(detail = detail, detailLoading = false) }
-                    if (detail.item.unread) repository.markRead(id, true)
+                    if (detail.item.unread) repository.markRead(id, true).onSuccess { setUnread(id, false) }
                 }
                 .onFailure { failure ->
                     _state.update { it.copy(detailLoading = false, error = fail(failure, "message")) }
@@ -637,7 +641,8 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         _state.update {
             it.copy(
                 screen = Screen.COMPOSE,
-                composeTo = detail.item.fromAddress,
+                composeTo = if (detail.item.fromAddress.equals(it.email, ignoreCase = true)) detail.to
+                else detail.item.fromAddress,
                 composeSubject = replySubject,
                 composeInReplyTo = detail.messageId,
                 composeReferences = detail.references,
@@ -652,6 +657,8 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val current = _state.value
+        if (current.sending) return
+        _state.update { it.copy(sending = true, error = null) }
         safeLaunch {
             _state.update { it.copy(sending = true, error = null) }
             repository.send(
@@ -678,6 +685,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         safeLaunch {
             repository.archive(id)
                 .onSuccess {
+                    removeRows(setOf(id))
                     _state.update { it.copy(screen = it.listScreen, detail = null, notice = string(R.string.archive)) }
                     loadInbox()
                 }
@@ -692,6 +700,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         safeLaunch {
             repository.trash(id)
                 .onSuccess {
+                    removeRows(setOf(id))
                     _state.update { it.copy(screen = it.listScreen, detail = null, notice = string(R.string.delete)) }
                     loadInbox()
                 }
@@ -706,6 +715,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         safeLaunch {
             repository.restore(id)
                 .onSuccess {
+                    removeRows(setOf(id))
                     _state.update { it.copy(screen = Screen.TRASH, detail = null, notice = string(R.string.restore)) }
                     loadTrash()
                 }
@@ -718,6 +728,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         safeLaunch {
             repository.deleteForever(id)
                 .onSuccess {
+                    removeRows(setOf(id))
                     _state.update { it.copy(screen = Screen.TRASH, detail = null, notice = string(R.string.delete)) }
                     loadTrash()
                 }
@@ -729,8 +740,11 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         val id = _state.value.detail?.item?.id ?: return
         safeLaunch {
             repository.markRead(id, false)
-            _state.update { it.copy(screen = it.listScreen, detail = null) }
-            loadInbox()
+                .onSuccess {
+                    setUnread(id, true)
+                    _state.update { it.copy(screen = it.listScreen, detail = null) }
+                }
+                .onFailure { failure -> _state.update { it.copy(error = fail(failure, "unread")) } }
         }
     }
 
@@ -749,7 +763,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     fun setPushMinimal(minimal: Boolean) {
         settings.pushMinimalNotification = minimal
         _state.update { it.copy(pushMinimal = minimal) }
-        PushService.start(getApplication())
+        if (settings.pushEnabled) PushService.start(getApplication())
     }
 
     fun setTheme(mode: Int) {

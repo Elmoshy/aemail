@@ -124,7 +124,7 @@ object OtpDetector {
                 }
             }
             while (cursor > index && !text[cursor - 1].isDigit()) cursor--
-            val grouped = sawSeparator && digits.length in 4..8
+            val grouped = sawSeparator && isSplitCode(text.substring(index, cursor))
             if (grouped) {
                 out.append(digits)
             } else {
@@ -133,6 +133,13 @@ object OtpDetector {
             index = cursor
         }
         return out.toString()
+    }
+
+    private fun isSplitCode(run: String): Boolean {
+        val groups = run.split(' ', '-', '\u00A0', '\u2011')
+        return groups.size == 2 &&
+            groups.all { it.length in 3..4 } &&
+            !groups.all { looksLikeYear(it) }
     }
 
     private fun normalizeDigits(text: String): String {

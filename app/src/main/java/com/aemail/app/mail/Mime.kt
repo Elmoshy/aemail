@@ -92,8 +92,11 @@ object Mime {
 
         val words = ArrayList<String>()
         var buffer = ByteArrayOutputStream()
-        for (ch in value) {
-            val bytes = ch.toString().toByteArray(Charsets.UTF_8)
+        var offset = 0
+        while (offset < value.length) {
+            val size = Character.charCount(value.codePointAt(offset))
+            val bytes = value.substring(offset, offset + size).toByteArray(Charsets.UTF_8)
+            offset += size
             if (buffer.size() + bytes.size > MAX_ENCODED_WORD_BYTES) {
                 words.add(encodedWord(String(buffer.toByteArray(), Charsets.UTF_8)))
                 buffer = ByteArrayOutputStream()

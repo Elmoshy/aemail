@@ -134,7 +134,10 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         val id = intent?.getStringExtra(EXTRA_MESSAGE_ID)
-        if (!id.isNullOrBlank()) vm.openById(id)
+        if (!id.isNullOrBlank()) {
+            intent.removeExtra(EXTRA_MESSAGE_ID)
+            vm.openById(id)
+        }
     }
 
     companion object {

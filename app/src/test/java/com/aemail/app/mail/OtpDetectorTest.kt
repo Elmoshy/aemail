@@ -42,6 +42,11 @@ class OtpDetectorTest {
     }
 
     @Test
+    fun doesNotTurnADateIntoACode() {
+        assertNull(OtpDetector.find("Your code policy changed on 12-05-2026"))
+    }
+
+    @Test
     fun ignoresYears() {
         assertNull(OtpDetector.find("Your code policy changed for 2026"))
     }

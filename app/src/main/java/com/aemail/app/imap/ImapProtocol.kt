@@ -25,6 +25,17 @@ object ImapProtocol {
         return match.groupValues[1].toIntOrNull()
     }
 
+    fun isExpunge(line: String): Boolean {
+        val parts = line.trim().split(' ')
+        return parts.size == 3 && parts[0] == "*" && parts[1].toIntOrNull() != null && parts[2] == "EXPUNGE"
+    }
+
+    fun isNewer(id: String, last: String): Boolean {
+        val a = id.toBigIntegerOrNull(16) ?: return false
+        val b = last.toBigIntegerOrNull(16) ?: return true
+        return a > b
+    }
+
     fun isTagged(line: String, tag: String, code: String): Boolean {
         val trimmed = line.trim()
         if (!trimmed.startsWith("$tag ")) return false

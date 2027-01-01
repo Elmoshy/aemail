@@ -150,12 +150,15 @@ class PushService : Service() {
                 settings.pushLastError = null
                 Logs.add("push", "idle session started for $email, inbox=$count, uidNext=${box.uidNext}")
                 updateStatus(getString(R.string.push_connected))
+                (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(PROBLEM_ID)
 
                 // anything that arrived while we were disconnected
                 val lastUid = settings.pushLastUid
                 if (lastUid > 0L && box.uidNext > 0L && box.uidNext - 1 > lastUid && box.exists > 0) {
-                    val missed = runCatching { imap.fetchNewest(box.exists) }.getOrNull()
-                    if (missed != null) notifyMail(missed)
+                    val gap = (box.uidNext - 1 - lastUid).coerceAtMost(MAX_MISSED).toInt()
+                    val first = (box.exists - gap + 1).coerceAtLeast(1)
+                    val missed = runCatching { imap.fetchRange(first, box.exists) }.getOrDefault(emptyList())
+                    missed.filter { (it.uid ?: 0L) > lastUid }.forEach { notifyMail(it) }
                 }
                 if (box.uidNext > 0L) settings.pushLastUid = box.uidNext - 1
                 while (scope.isActive) {
@@ -163,17 +166,15 @@ class PushService : Service() {
                     saveStats(settings, imap)
                     // a finished IDLE window is a healthy session, not a failure
                     if (settings.pushStatus != "connected") settings.pushStatus = "connected"
-                    if (fresh != null && fresh != count) {
-                        val grew = fresh > count
-                        val countBefore = count
-                        count = fresh
-                        Logs.add("push", "idle saw EXISTS " + fresh)
-                        if (grew) {
+                    if (fresh != null) {
+                        count = fresh.count
+                        Logs.add("push", "idle saw count " + fresh.count)
+                        if (fresh.added > 0) {
                             val seenAt = System.currentTimeMillis()
-                            val from = countBefore + 1
-                            val mails = runCatching { imap.fetchRange(from, fresh) }.getOrDefault(emptyList())
-                            Logs.add("push", "new mails: " + mails.size + " (" + from + ".." + fresh + ")")
-                            for ((index, mail) in mails.asReversed().withIndex()) {
+                            val from = fresh.count - fresh.added + 1
+                            val mails = runCatching { imap.fetchRange(from, fresh.count) }.getOrDefault(emptyList())
+                            Logs.add("push", "new mails: " + mails.size + " (" + from + ".." + fresh.count + ")")
+                            for ((index, mail) in mails.withIndex()) {
                                 notifyMail(mail)
                                 if (index == 0) {
                                     Logs.add(
@@ -245,7 +246,12 @@ class PushService : Service() {
                 settings.pushLastPollAt = System.currentTimeMillis()
                 settings.pushPollUnread = ids.size
                 val newest = ids.firstOrNull() ?: return@runCatching
-                if (newest == settings.pushLastMessageId) return@runCatching
+                val last = settings.pushLastMessageId
+                if (last.isNullOrBlank()) {
+                    settings.pushLastMessageId = newest
+                    return@runCatching
+                }
+                if (!ImapProtocol.isNewer(newest, last)) return@runCatching
                 val item = GmailMapper.toItem(GmailApi.getMessage(token, newest, "metadata"))
                 Logs.add("push", "poll found " + newest)
                 notifyMail(NewMail(gmailId = newest, from = item.fromName, subject = item.subject))
@@ -255,8 +261,8 @@ class PushService : Service() {
 
     private fun startAsForeground(text: String) {
         val notification = serviceNotification(text)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(SERVICE_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(SERVICE_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(SERVICE_ID, notification)
         }
@@ -387,7 +393,10 @@ class PushService : Service() {
         settings.pushNotifyCount = settings.pushNotifyCount + 1
         settings.pushLastNotifyAt = System.currentTimeMillis()
         settings.pushLastNotifyText = title + " — " + subject
-        mail.gmailId?.let { settings.pushLastMessageId = it }
+        mail.gmailId?.let {
+            val last = settings.pushLastMessageId
+            if (last.isNullOrBlank() || ImapProtocol.isNewer(it, last)) settings.pushLastMessageId = it
+        }
         mail.uid?.let { settings.pushLastUid = it }
         if (code == null) Logs.add("push", "notified: " + title)
     }
@@ -404,7 +413,7 @@ class PushService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(appIntent())
             .build()
-        manager.notify(SERVICE_ID, notification)
+        manager.notify(PROBLEM_ID, notification)
     }
 
     private fun stripHtml(html: String): String =
@@ -426,11 +435,13 @@ class PushService : Service() {
         const val ACTION_START = "com.aemail.app.push.START"
         const val ACTION_STOP = "com.aemail.app.push.STOP"
         private const val SERVICE_ID = 1001
+        private const val PROBLEM_ID = 1002
         private const val IDLE_TIMEOUT_MS = 25 * 60 * 1000
 
         /** Only a safety net now that IDLE carries the push: five minutes is plenty. */
         private const val POLL_INTERVAL_MS = 5 * 60 * 1000L
         private const val BODY_CHARS = 500
+        private const val MAX_MISSED = 10L
 
         fun start(context: Context) {
             val intent = Intent(context, PushService::class.java).setAction(ACTION_START)

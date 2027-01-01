@@ -9,6 +9,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -732,7 +733,7 @@ private fun HtmlView(html: String, modifier: Modifier = Modifier) {
         modifier = modifier,
         factory = { ctx ->
             WebView(ctx).apply {
-                setBackgroundColor(AndroidColor.TRANSPARENT)
+                setBackgroundColor(AndroidColor.WHITE)
                 settings.javaScriptEnabled = false
                 settings.loadsImagesAutomatically = false
                 settings.blockNetworkLoads = true
@@ -745,7 +746,12 @@ private fun HtmlView(html: String, modifier: Modifier = Modifier) {
                 }
             }
         },
-        update = { view -> view.loadDataWithBaseURL(null, wrapHtml(html), "text/html", "UTF-8", null) }
+        update = { view ->
+            if (view.tag != html) {
+                view.tag = html
+                view.loadDataWithBaseURL(null, wrapHtml(html), "text/html", "UTF-8", null)
+            }
+        }
     )
 }
 
@@ -753,9 +759,8 @@ private fun wrapHtml(html: String): String = buildString {
     append("<!doctype html><html><head>")
     append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
     append("<style>")
-    append("body{font-family:sans-serif;font-size:15px;line-height:1.55;margin:12px;word-wrap:break-word}")
+    append("body{font-family:sans-serif;font-size:15px;line-height:1.55;margin:12px;word-wrap:break-word;color:#1a1a1a;background:#ffffff}")
     append("img,table{max-width:100%}")
-    append("@media (prefers-color-scheme:dark){body{color:#e6eaed}a{color:#8fc6ee}}")
     append("</style></head><body dir=\"auto\">")
     append(html)
     append("</body></html>")
@@ -764,9 +769,9 @@ private fun wrapHtml(html: String): String = buildString {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ComposeScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHostState) {
-    var to by remember(state.composeTo) { mutableStateOf(state.composeTo) }
-    var subject by remember(state.composeSubject) { mutableStateOf(state.composeSubject) }
-    var body by remember { mutableStateOf("") }
+    var to by rememberSaveable(state.composeTo) { mutableStateOf(state.composeTo) }
+    var subject by rememberSaveable(state.composeSubject) { mutableStateOf(state.composeSubject) }
+    var body by rememberSaveable { mutableStateOf("") }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },

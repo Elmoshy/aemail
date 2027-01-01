@@ -58,6 +58,21 @@ object ImapProtocol {
         return result
     }
 
+    /** One FETCH can answer with several messages; each starts with its own untagged line. */
+    fun splitFetchBlock(block: String): List<String> {
+        val chunks = ArrayList<String>()
+        val builder = StringBuilder()
+        for (line in block.split("\r\n")) {
+            if (line.startsWith("* ") && line.contains(" FETCH")) {
+                if (builder.isNotEmpty()) chunks.add(builder.toString())
+                builder.setLength(0)
+            }
+            builder.append(line).append("\r\n")
+        }
+        if (builder.isNotEmpty()) chunks.add(builder.toString())
+        return chunks
+    }
+
     fun parseNewMail(block: String): NewMail? {
         val fields = headers(block)
         val from = fields["from"]?.let { Rfc2047.decode(it) }

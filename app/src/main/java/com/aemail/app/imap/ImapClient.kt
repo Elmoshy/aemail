@@ -137,6 +137,15 @@ class ImapClient(
         return ImapProtocol.parseNewMail(readBlock(tag))
     }
 
+    /** All messages in a sequence range, in one round trip. */
+    fun fetchRange(fromSequence: Int, toSequence: Int): List<NewMail> {
+        if (toSequence < fromSequence) return emptyList()
+        val tag = nextTag()
+        send("$tag FETCH $fromSequence:$toSequence (UID X-GM-MSGID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
+        val block = readBlock(tag)
+        return ImapProtocol.splitFetchBlock(block).mapNotNull { ImapProtocol.parseNewMail(it) }
+    }
+
     fun transcriptTail(count: Int = 40): String =
         synchronized(transcript) { transcript.toList().takeLast(count).joinToString("\n") }
 

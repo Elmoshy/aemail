@@ -165,14 +165,28 @@ class PushService : Service() {
                     if (settings.pushStatus != "connected") settings.pushStatus = "connected"
                     if (fresh != null && fresh != count) {
                         val grew = fresh > count
+                        val countBefore = count
                         count = fresh
                         Logs.add("push", "idle saw EXISTS " + fresh)
                         if (grew) {
                             val seenAt = System.currentTimeMillis()
-                            val mail = runCatching { imap.fetchNewest(fresh) }.getOrNull()
-                            if (mail != null) {
+                            val from = countBefore + 1
+                            val mails = runCatching { imap.fetchRange(from, fresh) }.getOrDefault(emptyList())
+                            Logs.add("push", "new mails: " + mails.size + " (" + from + ".." + fresh + ")")
+                            for ((index, mail) in mails.asReversed().withIndex()) {
                                 notifyMail(mail)
-                                Logs.add("push", "EXISTS to notification: " + (System.currentTimeMillis() - seenAt) + "ms")
+                                if (index == 0) {
+                                    Logs.add(
+                                        "push",
+                                        "EXISTS to first notification: " + (System.currentTimeMillis() - seenAt) + "ms"
+                                    )
+                                }
+                            }
+                            if (mails.isNotEmpty()) {
+                                Logs.add(
+                                    "push",
+                                    "EXISTS to last notification: " + (System.currentTimeMillis() - seenAt) + "ms"
+                                )
                             }
                         }
                     }
@@ -290,9 +304,11 @@ class PushService : Service() {
             return
         }
         postMailNotification(mail, null)
-        // the notification is already on screen; this only upgrades it when a code is found
-        val code = runCatching { withTimeout(6000L) { detectCode(mail) } }.getOrNull() ?: return
-        postMailNotification(mail, code)
+        // the notification is already on screen; the code upgrade never holds up the next one
+        scope.launch {
+            val code = runCatching { withTimeout(6000L) { detectCode(mail) } }.getOrNull() ?: return@launch
+            postMailNotification(mail, code)
+        }
     }
 
     private suspend fun postMailNotification(mail: NewMail, code: String?) {

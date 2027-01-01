@@ -1179,6 +1179,7 @@ private fun openBatterySettings(context: Context) {
 }
 
 private fun formatDate(epochMs: Long): String {
+    if (epochMs <= 0L) return ""
     val then = Calendar.getInstance().apply { timeInMillis = epochMs }
     val now = Calendar.getInstance()
     return when {

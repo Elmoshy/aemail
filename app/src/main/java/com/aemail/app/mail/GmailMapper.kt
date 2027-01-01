@@ -10,7 +10,13 @@ object GmailMapper {
         val name = displayName(from)
         val address = addressOf(from)
         val labels = labels(json)
-        val date = json.optString("internalDate").toLongOrNull() ?: System.currentTimeMillis()
+        // internalDate is when Google accepted the message, i.e. its arrival time.
+        // Never fall back to "now": that would show the moment the row was fetched.
+        val date = json.optString("internalDate").toLongOrNull()
+            ?: dateHeaderMs(headers["date"]).also {
+                Logs.add("gmail", "no internalDate for " + json.optString("id") + ", used the Date header")
+            }
+            ?: 0L
         return MailItem(
             id = json.optString("id"),
             threadId = json.optString("threadId").ifBlank { json.optString("id") },
@@ -38,6 +44,25 @@ object GmailMapper {
             references = headers["references"]?.trim()?.takeIf { it.isNotBlank() },
             attachments = attachments(payload)
         )
+    }
+
+    /** RFC 2822 Date header, used only when the server gives no internalDate. */
+    private fun dateHeaderMs(value: String?): Long? {
+        if (value.isNullOrBlank()) return null
+        val patterns = arrayOf(
+            "EEE, d MMM yyyy HH:mm:ss Z",
+            "d MMM yyyy HH:mm:ss Z",
+            "EEE, d MMM yyyy HH:mm Z",
+            "d MMM yyyy HH:mm Z"
+        )
+        for (pattern in patterns) {
+            val parsed = runCatching {
+                java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply { isLenient = true }
+                    .parse(value)
+            }.getOrNull()
+            if (parsed != null) return parsed.time
+        }
+        return null
     }
 
     fun headerMap(json: JSONObject): Map<String, String> {

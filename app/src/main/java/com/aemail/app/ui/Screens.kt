@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -352,6 +353,24 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
         snapAnimationSpec = tween(durationMillis = 280, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
     )
     val listState = rememberLazyListState()
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.delete_forever)) },
+            text = { Text(stringResource(R.string.delete_forever_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    vm.deleteSelected()
+                }) { Text(stringResource(R.string.delete_forever)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -388,8 +407,15 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
                                 contentDescription = stringResource(R.string.archive)
                             )
                         }
-                        IconButton(onClick = { vm.trashSelected() }) {
-                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
+                        IconButton(onClick = {
+                            if (screen == Screen.TRASH) confirmDelete = true else vm.deleteSelected()
+                        }) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = stringResource(
+                                    if (screen == Screen.TRASH) R.string.delete_forever else R.string.delete
+                                )
+                            )
                         }
                         IconButton(onClick = { vm.spamSelected() }) {
                             Icon(

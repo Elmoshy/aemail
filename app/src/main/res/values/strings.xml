@@ -46,6 +46,8 @@
     <string name="empty_spam">مفيش رسائل في السبام</string>
     <string name="empty_trash">مفيش رسائل في المهملات</string>
     <string name="restore">استرجاع</string>
+    <string name="delete_forever_confirm">هتتشال خالص ومش هينفع ترجعها. متأكد؟</string>
+    <string name="cancel">إلغاء</string>
     <string name="delete_forever">حذف نهائي</string>
     <string name="unknown_sender">مرسل غير معروف</string>
     <string name="no_subject">(بدون موضوع)</string>

@@ -46,6 +46,8 @@
     <string name="empty_archive">No messages in the archive</string>
     <string name="empty_spam">No messages in spam</string>
     <string name="restore">Restore</string>
+    <string name="delete_forever_confirm">This removes it for good. Are you sure?</string>
+    <string name="cancel">Cancel</string>
     <string name="delete_forever">Delete forever</string>
     <string name="unknown_sender">Unknown sender</string>
     <string name="no_subject">(no subject)</string>

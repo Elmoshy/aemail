@@ -619,7 +619,14 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
 
     fun archiveSelected() = bulk(R.string.archive, true) { repository.archive(it) }
 
-    fun trashSelected() = bulk(R.string.delete, true) { repository.trash(it) }
+    /** In the trash the same button means delete for good, not trash again. */
+    fun deleteSelected() = if (_state.value.screen == Screen.TRASH) {
+        bulk(R.string.delete_forever, true) { repository.deleteForever(it) }
+    } else {
+        bulk(R.string.delete, true) { repository.trash(it) }
+    }
+
+    fun trashSelected() = deleteSelected()
 
     fun markReadSelected() = bulk(null, false) { repository.markRead(it, true) }
 

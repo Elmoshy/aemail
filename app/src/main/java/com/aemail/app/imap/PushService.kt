@@ -322,16 +322,30 @@ class PushService : Service() {
 
     private suspend fun fetchBody(mail: NewMail): Body {
         val id = mail.gmailId
-        if (id.isNullOrBlank()) return Body(null, OtpDetector.find(mail.subject))
-        val token = auth.gmailToken()
-        val detail = GmailMapper.toDetail(GmailApi.getMessage(token, id))
-        val text = (detail.text ?: detail.html?.let { stripHtml(it) })
-            .orEmpty()
+        var text = ""
+        if (!id.isNullOrBlank()) {
+            text = runCatching {
+                val token = auth.gmailToken()
+                val detail = GmailMapper.toDetail(GmailApi.getMessage(token, id))
+                detail.text ?: detail.html?.let { stripHtml(it) }.orEmpty()
+            }.onFailure { Logs.add("push", "body via gmail failed: " + Logs.describe(it)) }
+                .getOrDefault("")
+        }
+        if (text.isBlank()) {
+            // second way to the same text: IMAP itself, no quota and no second id to get wrong
+            val sequence = mail.sequence
+            if (sequence != null) {
+                text = runCatching { client?.fetchText(sequence) }.getOrNull().orEmpty()
+            }
+        }
+        val clean = text
             .replace(Regex("[ \\t]+"), " ")
             .replace(Regex("\\n{3,}"), "\n\n")
             .trim()
             .take(BODY_CHARS)
-        return Body(text.ifBlank { null }, OtpDetector.find(mail.subject + "\n" + text))
+        val code = OtpDetector.find(mail.subject + "\n" + clean)
+        Logs.add("push", "body " + clean.length + " chars, code=" + (code ?: "none"))
+        return Body(clean.ifBlank { null }, code)
     }
 
     private suspend fun postMailNotification(mail: NewMail, body: Body?) {

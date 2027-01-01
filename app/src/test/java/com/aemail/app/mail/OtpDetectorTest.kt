@@ -47,6 +47,31 @@ class OtpDetectorTest {
     }
 
     @Test
+    fun findsACodeInTheBodyOfAnEnglishMail() {
+        assertEquals("482913", OtpDetector.find("Your verification code is 482913. It expires in 10 minutes."))
+    }
+
+    @Test
+    fun findsACodeBeforeTheKeyword() {
+        assertEquals("559312", OtpDetector.find("G-559312 is your Google verification code."))
+    }
+
+    @Test
+    fun findsAnArabicCodeWithArabicIndicDigits() {
+        assertEquals("903114", OtpDetector.find("رمز التحقق الخاص بك هو ٩٠٣١١٤. لا تشاركه مع أي أحد."))
+    }
+
+    @Test
+    fun findsACodeInSignInWording() {
+        assertEquals("83837", OtpDetector.find("Use 83837 to finish signing in."))
+    }
+
+    @Test
+    fun findsACodeSplitByASpace() {
+        assertEquals("442118", OtpDetector.find("Your code is 442 118. Do not share it."))
+    }
+
+    @Test
     fun ignoresYears() {
         assertNull(OtpDetector.find("Your code policy changed for 2026"))
     }

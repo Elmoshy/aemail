@@ -12,8 +12,8 @@ android {
         applicationId = "com.aemail.app"
         minSdk = 21
         targetSdk = 35
-        versionCode = 27
-        versionName = "2.4.0"
+        versionCode = 28
+        versionName = "2.4.1"
     }
 
     val keystorePath = System.getenv("KEYSTORE_FILE")

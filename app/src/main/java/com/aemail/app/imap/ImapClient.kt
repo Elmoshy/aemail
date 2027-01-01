@@ -153,6 +153,21 @@ class ImapClient(
         return ImapProtocol.splitFetchBlock(block).mapNotNull { ImapProtocol.parseNewMail(it) }
     }
 
+    /** The message text straight from IMAP: no quota, no second id to get wrong. */
+    fun fetchText(sequence: Int, maxChars: Int = 4000): String? {
+        val tag = nextTag()
+        send("$tag FETCH $sequence BODY.PEEK[TEXT]")
+        val block = readBlock(tag)
+        val literal = block.substringAfter("}\r\n", "")
+        if (literal.isBlank()) return null
+        return literal
+            .replace(Regex("=\\r?\\n"), "")
+            .replace(Regex("=[0-9A-Fa-f]{2}")) { match ->
+                runCatching { match.value.drop(1).toInt(16).toChar().toString() }.getOrDefault(" ")
+            }
+            .take(maxChars)
+    }
+
     fun transcriptTail(count: Int = 40): String =
         synchronized(transcript) { transcript.toList().takeLast(count).joinToString("\n") }
 

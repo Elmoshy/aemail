@@ -92,11 +92,13 @@ object ImapProtocol {
         val gmailId = Regex("X-GM-MSGID\\s+(\\d+)").find(block)?.groupValues?.get(1)
             ?.let { decimal -> runCatching { java.math.BigInteger(decimal).toString(16) }.getOrDefault(decimal) }
         val uid = Regex("\\bUID\\s+(\\d+)").find(block)?.groupValues?.get(1)?.toLongOrNull()
+        val sequence = Regex("^\\*\\s+(\\d+)\\s+FETCH").find(block)?.groupValues?.get(1)?.toIntOrNull()
         return NewMail(
             gmailId = gmailId,
             from = displayName(from.orEmpty()),
             subject = subject.orEmpty(),
-            uid = uid
+            uid = uid,
+            sequence = sequence
         )
     }
 

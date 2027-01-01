@@ -10,6 +10,7 @@ object OtpDetector {
     private val KEYWORDS = listOf(
         "verification code", "security code", "confirmation code", "one-time", "one time",
         "passcode", "password", "otp", "code", "pin",
+        "sign in", "signing in", "log in", "login", "verify", "verification",
         "رمز التحقق", "رمز الدخول", "رمز التأكيد", "كود التحقق", "كود الدخول", "كود التأكيد",
         "رمز", "كود", "تحقق", "تأكيد"
     )

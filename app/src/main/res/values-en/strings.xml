@@ -151,6 +151,8 @@
     <string name="sign_in_again">You need to sign in again</string>
     <string name="dismiss">Done</string>
     <string name="code_label">Code: %1$s</string>
+    <string name="action_mark_read">Mark as read</string>
+    <string name="action_trash">Delete</string>
     <string name="copy_code">Copy code</string>
     <string name="code_copied">Copied %1$s</string>
 </resources>

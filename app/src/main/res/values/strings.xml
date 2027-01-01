@@ -151,6 +151,8 @@
     <string name="sign_in_again">لازم تسجل دخول تاني</string>
     <string name="dismiss">تم</string>
     <string name="code_label">كود: %1$s</string>
+    <string name="action_mark_read">تعليم كمقروء</string>
+    <string name="action_trash">حذف</string>
     <string name="copy_code">نسخ الكود</string>
     <string name="code_copied">اتنسخ %1$s</string>
 </resources>

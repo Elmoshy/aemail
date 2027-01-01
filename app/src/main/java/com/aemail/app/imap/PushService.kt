@@ -297,6 +297,14 @@ class PushService : Service() {
             .build()
     }
 
+    private fun broadcast(action: String, id: String, requestCode: Int): PendingIntent =
+        PendingIntent.getBroadcast(
+            this,
+            requestCode,
+            MailActionReceiver.intent(this, action, id),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
     private fun appIntent(): PendingIntent {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -413,6 +421,20 @@ class PushService : Service() {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pending)
+
+        val messageId = mail.gmailId
+        if (!messageId.isNullOrBlank()) {
+            builder.addAction(
+                0,
+                getString(R.string.action_mark_read),
+                broadcast(MailActionReceiver.ACTION_READ, messageId, key + 1)
+            )
+            builder.addAction(
+                0,
+                getString(R.string.action_trash),
+                broadcast(MailActionReceiver.ACTION_TRASH, messageId, key + 2)
+            )
+        }
 
         if (code != null) {
             val copyIntent = Intent(this, OtpCopyReceiver::class.java).apply {

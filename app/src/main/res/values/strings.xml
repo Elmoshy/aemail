@@ -35,6 +35,7 @@
     <string name="mark_read">تعليم كمقروء</string>
     <string name="select">تحديد</string>
     <string name="select_all">تحديد الكل</string>
+    <string name="select_title">التحديد</string>
     <string name="selected_count">%1$d محدد</string>
     <string name="trash">المهملات</string>
     <string name="archive_screen">الأرشيف</string>

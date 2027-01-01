@@ -492,9 +492,10 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { state ->
             val rows = rowsOf(state)
             val all = rows.map { it.id }.toSet()
+            // clearing keeps selection mode on: the boxes stay, the bar stays, only the count drops
             when {
                 all.isEmpty() -> state.copy(selectionMode = false, selected = emptySet())
-                state.selected.containsAll(all) -> state.copy(selectionMode = false, selected = emptySet())
+                state.selected.containsAll(all) -> state.copy(selectionMode = true, selected = emptySet())
                 else -> state.copy(selectionMode = true, selected = all)
             }
         }

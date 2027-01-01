@@ -346,7 +346,11 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
                 TopAppBar(
                     title = {
                         Text(
-                            text = stringResource(R.string.selected_count, state.selected.size),
+                            text = if (state.selected.isEmpty()) {
+                                stringResource(R.string.select_title)
+                            } else {
+                                stringResource(R.string.selected_count, state.selected.size)
+                            },
                             style = MaterialTheme.typography.titleLarge
                         )
                     },

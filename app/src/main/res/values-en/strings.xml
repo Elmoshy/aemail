@@ -35,6 +35,7 @@
     <string name="mark_read">Mark as read</string>
     <string name="select">Select</string>
     <string name="select_all">Select all</string>
+    <string name="select_title">Select</string>
     <string name="selected_count">%1$d selected</string>
     <string name="trash">Trash</string>
     <string name="archive_screen">Archive</string>

@@ -155,4 +155,10 @@
     <string name="action_trash">حذف</string>
     <string name="copy_code">نسخ الكود</string>
     <string name="code_copied">اتنسخ %1$s</string>
+    <string name="permissions">الأذونات</string>
+    <string name="scope_row_title">إذن البريد الكامل</string>
+    <string name="scope_row_ok">مفعّل — الحذف النهائي شغّال</string>
+    <string name="scope_row_missing">مش مفعّل — الحذف النهائي هيفشل</string>
+    <string name="scope_grant">منح الإذن</string>
+    <string name="error_scope_needed">الحذف النهائي محتاج إذن البريد الكامل. ادوس «منح الإذن» في الإعدادات.</string>
 </resources>

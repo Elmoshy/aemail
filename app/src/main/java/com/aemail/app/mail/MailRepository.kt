@@ -204,7 +204,19 @@ class MailRepository(
     }
 
     suspend fun deleteForever(id: String): Result<Unit> = logged("delete", id) {
-        io { GmailApi.deleteForever(auth.imapToken(), id) }
+        io {
+            // messages.delete is the one Gmail call that needs the full-mail scope.
+            // gmail.modify gets HTTP 403 insufficientPermissions, so never use token() here.
+            Logs.add("gmail", "DELETE messages/" + id + " scope=mail.full")
+            try {
+                GmailApi.deleteForever(auth.imapToken(), id)
+            } catch (e: HttpException) {
+                if (e.code != 401 && e.code != 403) throw e
+                Logs.add("gmail", "delete " + id + " -> HTTP " + e.code + ", refreshing token and retrying once")
+                invalidateToken()
+                GmailApi.deleteForever(auth.imapToken(), id)
+            }
+        }
     }
 
     suspend fun send(

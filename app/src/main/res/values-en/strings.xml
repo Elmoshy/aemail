@@ -155,4 +155,10 @@
     <string name="action_trash">Delete</string>
     <string name="copy_code">Copy code</string>
     <string name="code_copied">Copied %1$s</string>
+    <string name="permissions">Permissions</string>
+    <string name="scope_row_title">Full mailbox access</string>
+    <string name="scope_row_ok">Granted — permanent delete works</string>
+    <string name="scope_row_missing">Not granted — permanent delete will fail</string>
+    <string name="scope_grant">Grant access</string>
+    <string name="error_scope_needed">Permanent delete needs full mailbox access. Tap Grant access in Settings.</string>
 </resources>

@@ -131,6 +131,11 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(signedIn = false, loading = false, loadingMore = false) }
             return string(R.string.sign_in_again)
         }
+        if (failure is AuthException && failure.consent != null) {
+            // Google wants the user to approve the full-mail scope again before it will delete.
+            _state.update { it.copy(consent = failure.consent) }
+            return string(R.string.error_scope_needed)
+        }
         val detail = Logs.describe(failure)
         val friendly = when {
             failure is com.aemail.app.mail.HttpException && failure.rateLimited ->
@@ -330,7 +335,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openSettings() {
         refreshDiagnostics()
-        _state.update { it.copy(screen = Screen.SETTINGS) }
+        _state.update { it.copy(screen = Screen.SETTINGS, needsMailScope = auth.needsMailScope()) }
     }
 
     fun openLogs() {

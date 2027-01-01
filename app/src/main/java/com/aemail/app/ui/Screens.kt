@@ -913,6 +913,31 @@ private fun SettingsScreen(state: UiState, vm: MailViewModel) {
 
             HorizontalDivider()
 
+            SectionTitle(stringResource(R.string.permissions))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.scope_row_title))
+                    Text(
+                        text = stringResource(
+                            if (state.needsMailScope) R.string.scope_row_missing else R.string.scope_row_ok
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.needsMailScope) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (state.needsMailScope) {
+                    TextButton(onClick = { vm.grantMailScope() }) {
+                        Text(stringResource(R.string.scope_grant))
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
             SectionTitle(stringResource(R.string.push_section))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),

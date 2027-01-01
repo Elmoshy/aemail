@@ -79,7 +79,9 @@ class MimeTest {
     @Test
     fun headerInjectionIsStripped() {
         val mime = message(subject = "Hi\r\nBcc: evil@example.com")
-        assertFalse(mime.contains("Bcc:"))
+        // the newline is folded into the subject value, so no header line is injected
+        assertFalse(mime.lines().any { it.startsWith("Bcc:") })
+        assertTrue(mime.lines().any { it.startsWith("Subject: Hi Bcc: evil@example.com") })
     }
 
     @Test

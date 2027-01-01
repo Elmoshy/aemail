@@ -27,7 +27,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.rememberScrollState
@@ -77,6 +80,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
@@ -87,6 +91,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -102,6 +107,7 @@ import com.aemail.app.mail.Logs
 import com.aemail.app.mail.MailDetail
 import com.aemail.app.mail.MailItem
 import com.aemail.app.settings.Settings
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -337,6 +343,8 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
     }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val listState = rememberLazyListState()
+    val dragScope = rememberCoroutineScope()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -388,6 +396,12 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
             } else {
                 LargeTopAppBar(
                     title = { Text(stringResource(titleRes), style = MaterialTheme.typography.headlineMedium) },
+                    modifier = Modifier.pointerInput(Unit) {
+                        detectVerticalDragGestures { change, dragAmount ->
+                            change.consume()
+                            dragScope.launch { listState.scrollBy(-dragAmount) }
+                        }
+                    },
                     scrollBehavior = scrollBehavior,
                     actions = {
                         IconButton(onClick = { vm.refresh() }) {
@@ -462,7 +476,7 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
                         title = stringResource(emptyRes),
                         modifier = Modifier.align(Alignment.Center)
                     )
-                    else -> LazyColumn(Modifier.fillMaxSize()) {
+                    else -> LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                         items(rows, key = { it.id }) { item ->
                             MailRow(
                                 item = item,

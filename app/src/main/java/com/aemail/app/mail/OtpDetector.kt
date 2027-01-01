@@ -22,6 +22,13 @@ object OtpDetector {
     }
     private const val MAX_DISTANCE = 120
 
+    /** True when the text looks like it is about a code, so we only fetch bodies for those. */
+    fun hasKeyword(text: String): Boolean {
+        if (text.isBlank()) return false
+        val lower = text.lowercase()
+        return KEYWORDS.any { lower.contains(it) }
+    }
+
     fun find(text: String): String? {
         if (text.isBlank()) return null
         val normalized = normalizeDigits(text)

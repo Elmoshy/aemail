@@ -34,6 +34,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 /**
  * Keeps one IMAP IDLE connection to Gmail open and posts a notification the
@@ -165,8 +166,12 @@ class PushService : Service() {
                         count = fresh
                         Logs.add("push", "idle saw EXISTS " + fresh)
                         if (grew) {
+                            val seenAt = System.currentTimeMillis()
                             val mail = runCatching { imap.fetchNewest(fresh) }.getOrNull()
-                            if (mail != null) notifyMail(mail)
+                            if (mail != null) {
+                                notifyMail(mail)
+                                Logs.add("push", "EXISTS to notification: " + (System.currentTimeMillis() - seenAt) + "ms")
+                            }
                         }
                     }
                 }
@@ -261,11 +266,20 @@ class PushService : Service() {
         if (canNotify()) manager.notify(SERVICE_ID, serviceNotification(text))
     }
 
+    /**
+     * Posts the notification from the IMAP headers first, so it lands in about a second,
+     * and only then looks for a code and upgrades the same notification.
+     */
     private suspend fun notifyMail(mail: NewMail) {
+        postMailNotification(mail, null)
+        if (!OtpDetector.hasKeyword(mail.subject)) return
+        val code = runCatching { withTimeout(5000L) { detectCode(mail) } }.getOrNull() ?: return
+        postMailNotification(mail, code)
+    }
+
+    private suspend fun postMailNotification(mail: NewMail, code: String?) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (!canNotify()) return
-
-        val code = runCatching { detectCode(mail) }.getOrNull()
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (!mail.gmailId.isNullOrBlank()) putExtra(MainActivity.EXTRA_MESSAGE_ID, mail.gmailId)
@@ -309,6 +323,7 @@ class PushService : Service() {
         }
 
         manager.notify(key, builder.build())
+        if (code != null) return
         MailSignal.bump()
         val settings = Settings(this)
         settings.pushNotifyCount = settings.pushNotifyCount + 1
@@ -316,7 +331,7 @@ class PushService : Service() {
         settings.pushLastNotifyText = title + " — " + subject
         mail.gmailId?.let { settings.pushLastMessageId = it }
         mail.uid?.let { settings.pushLastUid = it }
-        Logs.add("push", "notified: " + title)
+        if (code == null) Logs.add("push", "notified: " + title)
     }
 
     private fun notifyProblem(text: String) {

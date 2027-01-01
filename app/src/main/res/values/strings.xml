@@ -63,5 +63,15 @@
 
     <string name="version">الإصدار</string>
     <string name="error_generic">حصل خطأ</string>
+    <string name="error_title">تفاصيل الخطأ</string>
+    <string name="error_401">التوكن مرفوض (401) — سجّل دخول تاني</string>
+    <string name="error_403">جوجل رفضت الوصول (403) — السكوب أو الحساب مش متاح</string>
+    <string name="copy_details">نسخ التفاصيل</string>
+    <string name="logs">سجل الأخطاء</string>
+    <string name="logs_empty">مفيش أخطاء مسجلة</string>
+    <string name="copy_log">نسخ</string>
+    <string name="clear_log">مسح</string>
+    <string name="copied">اتنسخ</string>
+    <string name="sign_in_again">لازم تسجل دخول تاني</string>
     <string name="dismiss">تم</string>
 </resources>

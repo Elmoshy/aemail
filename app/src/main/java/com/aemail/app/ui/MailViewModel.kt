@@ -1,11 +1,15 @@
 package com.aemail.app.ui
 
 import android.app.Application
+import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.aemail.app.R
+import com.aemail.app.auth.AuthException
 import com.aemail.app.auth.GoogleAuthManager
 import com.aemail.app.imap.PushService
+import com.aemail.app.mail.AuthExpiredException
+import com.aemail.app.mail.Logs
 import com.aemail.app.mail.MailDetail
 import com.aemail.app.mail.MailItem
 import com.aemail.app.mail.MailRepository
@@ -16,7 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Screen { INBOX, SENT, DETAIL, COMPOSE, SETTINGS }
+enum class Screen { INBOX, SENT, DETAIL, COMPOSE, SETTINGS, LOGS }
 
 data class UiState(
     val signedIn: Boolean = false,
@@ -40,8 +44,10 @@ data class UiState(
     val signingIn: Boolean = false,
     val error: String? = null,
     val notice: String? = null,
+    val consent: Intent? = null,
     val pushEnabled: Boolean = true,
-    val themeMode: Int = 0
+    val themeMode: Int = 0,
+    val logText: String = ""
 )
 
 class MailViewModel(application: Application) : AndroidViewModel(application) {
@@ -49,6 +55,9 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     private val settings = Settings(application)
     private val auth = GoogleAuthManager(application)
     private val repository = MailRepository(auth, settings)
+
+    @Volatile
+    private var scopeRequestRunning = false
 
     private val _state = MutableStateFlow(
         UiState(
@@ -61,6 +70,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
+        Logs.add("app", "start, signedIn=" + _state.value.signedIn + ", account=" + _state.value.email)
         if (_state.value.signedIn) {
             loadInbox()
             if (settings.pushEnabled) PushService.start(application)
@@ -68,6 +78,23 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun string(id: Int): String = getApplication<Application>().getString(id)
+
+    private fun fail(failure: Throwable, prefix: String? = null): String {
+        Logs.add("ui", prefix.orEmpty() + " " + Logs.describe(failure))
+        if (failure is AuthExpiredException) {
+            _state.update { it.copy(signedIn = false, loading = false, loadingMore = false) }
+            return string(R.string.sign_in_again)
+        }
+        val detail = Logs.describe(failure)
+        val friendly = when {
+            failure is com.aemail.app.mail.HttpException && failure.code == 401 ->
+                string(R.string.error_401) + "\n" + detail
+            failure is com.aemail.app.mail.HttpException && failure.code == 403 ->
+                string(R.string.error_403) + "\n" + detail
+            else -> detail
+        }
+        return if (prefix.isNullOrBlank()) friendly else prefix + ": " + friendly
+    }
 
     fun signInIntent() = auth.signInIntent()
 
@@ -77,14 +104,21 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onSignInResult(email: String?) {
         settings.accountEmail = email
-        _state.update { it.copy(signedIn = true, email = email, signingIn = false, error = null) }
+        repository.invalidateToken()
+        _state.update {
+            it.copy(signedIn = true, email = email, signingIn = false, error = null, screen = Screen.INBOX)
+        }
+        Logs.add("auth", "signed in as " + email)
         loadInbox()
+        requestMailScope()
         if (settings.pushEnabled) PushService.start(getApplication())
     }
 
     fun onSignInFailed(message: String?) {
+        val text = message?.takeIf { it.isNotBlank() }
+        Logs.add("auth", "sign-in failed: " + text)
         _state.update {
-            it.copy(signingIn = false, error = message?.takeIf { m -> m.isNotBlank() } ?: string(R.string.sign_in_failed))
+            it.copy(signingIn = false, error = text ?: string(R.string.sign_in_failed))
         }
     }
 
@@ -102,6 +136,20 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(screen = Screen.SETTINGS) }
     }
 
+    fun openLogs() {
+        _state.update { it.copy(screen = Screen.LOGS, logText = Logs.read()) }
+    }
+
+    fun clearLog() {
+        Logs.clear()
+        _state.update { it.copy(logText = "") }
+    }
+
+    fun retry() {
+        _state.update { it.copy(error = null) }
+        refresh()
+    }
+
     fun refresh() {
         when (_state.value.screen) {
             Screen.SENT -> loadSent()
@@ -115,14 +163,14 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(loading = true, error = null) }
             runCatching { repository.inbox() }
                 .onSuccess { page ->
+                    Logs.add("gmail", "inbox loaded: " + page.items.size + " messages")
                     _state.update { it.copy(inbox = page.items, inboxNext = page.next, loading = false) }
                 }
                 .onFailure { failure ->
-                    _state.update {
-                        it.copy(loading = false, error = failure.message ?: string(R.string.error_generic))
-                    }
+                    _state.update { it.copy(loading = false, error = fail(failure, "inbox")) }
                 }
         }
+        requestMailScope()
     }
 
     private fun loadSent() {
@@ -134,10 +182,44 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
                     _state.update { it.copy(sent = page.items, sentNext = page.next, loading = false) }
                 }
                 .onFailure { failure ->
-                    _state.update {
-                        it.copy(loading = false, error = failure.message ?: string(R.string.error_generic))
-                    }
+                    _state.update { it.copy(loading = false, error = fail(failure, "sent")) }
                 }
+        }
+    }
+
+    /** Asks once for the full-mail scope the IMAP push needs, separate from sign-in. */
+    private fun requestMailScope() {
+        if (!settings.pushEnabled) return
+        if (settings.imapScopePrompted) return
+        if (scopeRequestRunning) return
+        scopeRequestRunning = true
+        viewModelScope.launch {
+            try {
+                auth.imapToken()
+                Logs.add("auth", "full mail scope already granted")
+            } catch (e: AuthException) {
+                Logs.add("auth", "full mail scope missing: " + (e.message ?: ""))
+                val consent = e.consent
+                if (consent != null) {
+                    settings.imapScopePrompted = true
+                    _state.update { it.copy(consent = consent) }
+                }
+            } finally {
+                scopeRequestRunning = false
+            }
+        }
+    }
+
+    fun consentHandled() {
+        _state.update { it.copy(consent = null) }
+    }
+
+    fun onConsentResult(granted: Boolean) {
+        Logs.add("auth", "mail scope consent result: " + granted)
+        repository.invalidateToken()
+        if (granted && settings.pushEnabled) PushService.start(getApplication())
+        if (!granted) {
+            _state.update { it.copy(error = string(R.string.push_needs_permission)) }
         }
     }
 
@@ -159,9 +241,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }.onFailure { failure ->
-                _state.update {
-                    it.copy(loadingMore = false, error = failure.message ?: string(R.string.error_generic))
-                }
+                _state.update { it.copy(loadingMore = false, error = fail(failure, "more")) }
             }
         }
     }
@@ -179,9 +259,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
                     if (detail.item.unread) repository.markRead(id, true)
                 }
                 .onFailure { failure ->
-                    _state.update {
-                        it.copy(detailLoading = false, error = failure.message ?: string(R.string.error_generic))
-                    }
+                    _state.update { it.copy(detailLoading = false, error = fail(failure, "message")) }
                 }
         }
     }
@@ -195,7 +273,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     fun back() {
         _state.update {
             when (it.screen) {
-                Screen.DETAIL, Screen.COMPOSE, Screen.SETTINGS ->
+                Screen.DETAIL, Screen.COMPOSE, Screen.SETTINGS, Screen.LOGS ->
                     it.copy(screen = it.listScreen, detail = null, error = null, notice = null)
                 else -> it
             }
@@ -246,18 +324,14 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
                 inReplyTo = current.composeInReplyTo,
                 references = current.composeReferences,
                 threadId = current.composeThreadId
-            ).onSuccess {
+            ).onSuccess { id ->
+                Logs.add("gmail", "sent message id=$id")
                 _state.update {
                     it.copy(sending = false, screen = it.listScreen, notice = string(R.string.sent_ok))
                 }
                 loadSent()
             }.onFailure { failure ->
-                _state.update {
-                    it.copy(
-                        sending = false,
-                        error = string(R.string.send_failed) + ": " + (failure.message ?: "")
-                    )
-                }
+                _state.update { it.copy(sending = false, error = fail(failure, "send")) }
             }
         }
     }
@@ -271,7 +345,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
                     loadInbox()
                 }
                 .onFailure { failure ->
-                    _state.update { it.copy(error = failure.message ?: string(R.string.error_generic)) }
+                    _state.update { it.copy(error = fail(failure, "archive")) }
                 }
         }
     }
@@ -285,7 +359,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
                     loadInbox()
                 }
                 .onFailure { failure ->
-                    _state.update { it.copy(error = failure.message ?: string(R.string.error_generic)) }
+                    _state.update { it.copy(error = fail(failure, "trash")) }
                 }
         }
     }
@@ -303,7 +377,12 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         settings.pushEnabled = enabled
         _state.update { it.copy(pushEnabled = enabled) }
         val context = getApplication<Application>()
-        if (enabled) PushService.start(context) else PushService.stop(context)
+        if (enabled) {
+            PushService.start(context)
+            requestMailScope()
+        } else {
+            PushService.stop(context)
+        }
     }
 
     fun setTheme(mode: Int) {
@@ -316,6 +395,8 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         PushService.stop(context)
         auth.signOut {
             settings.clearAccount()
+            repository.invalidateToken()
+            Logs.add("auth", "signed out")
             viewModelScope.launch {
                 _state.value = UiState(
                     signedIn = false,

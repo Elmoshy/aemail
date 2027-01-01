@@ -3,11 +3,18 @@ package com.aemail.app
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import com.aemail.app.mail.Logs
 
 class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Logs.init(this)
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            Logs.add("crash", Logs.stack(error))
+            previous?.uncaughtException(thread, error)
+        }
         createChannels()
     }
 

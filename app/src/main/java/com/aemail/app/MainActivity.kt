@@ -50,6 +50,20 @@ class MainActivity : ComponentActivity() {
                 contract = ActivityResultContracts.RequestPermission()
             ) { }
 
+            val consentLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+                vm.onConsentResult(result.resultCode == RESULT_OK)
+            }
+
+            LaunchedEffect(state.consent) {
+                val intent = state.consent
+                if (intent != null) {
+                    runCatching { consentLauncher.launch(intent) }
+                    vm.consentHandled()
+                }
+            }
+
             LaunchedEffect(state.signedIn) {
                 if (state.signedIn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     notificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)

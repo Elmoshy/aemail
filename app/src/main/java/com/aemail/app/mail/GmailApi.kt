@@ -60,7 +60,7 @@ object GmailApi {
         try {
             connection.requestMethod = method
             connection.connectTimeout = 15000
-            connection.readTimeout = 30000
+            connection.readTimeout = 20000
             connection.setRequestProperty("Authorization", "Bearer $token")
             connection.setRequestProperty("Accept", "application/json")
             if (body != null) {

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,6 +34,8 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -59,8 +62,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,6 +104,7 @@ fun AppRoot(vm: MailViewModel, onSignIn: () -> Unit) {
         Screen.DETAIL -> DetailScreen(state, vm, snackbar)
         Screen.COMPOSE -> ComposeScreen(state, vm, snackbar)
         Screen.SETTINGS -> SettingsScreen(state, vm)
+        Screen.LOGS -> LogsScreen(state, vm)
         else -> ListScreen(state, vm, snackbar)
     }
 }
@@ -190,9 +196,12 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
             }
         }
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            ErrorCard(state.error, onRetry = { vm.retry() }, onDismiss = { vm.clearMessages() })
+            Box(Modifier.fillMaxWidth().weight(1f)) {
             when {
                 state.loading && rows.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                state.error != null && rows.isEmpty() -> Unit
                 rows.isEmpty() -> Text(
                     text = stringResource(if (isSent) R.string.empty_sent else R.string.empty_inbox),
                     modifier = Modifier.align(Alignment.Center),
@@ -217,6 +226,38 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
                         }
                     }
                 }
+            }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorCard(message: String?, onRetry: () -> Unit, onDismiss: () -> Unit) {
+    if (message.isNullOrBlank()) return
+    val clipboard = LocalClipboardManager.current
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                text = stringResource(R.string.error_title),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { clipboard.setText(AnnotatedString(message)) }) {
+                    Text(stringResource(R.string.copy_details))
+                }
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
             }
         }
     }
@@ -563,11 +604,55 @@ private fun SettingsScreen(state: UiState, vm: MailViewModel) {
             }
 
             HorizontalDivider()
+            TextButton(onClick = { vm.openLogs() }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text(stringResource(R.string.logs))
+            }
+
+            HorizontalDivider()
             Text(
                 text = stringResource(R.string.version) + " " + BuildConfig.VERSION_NAME,
                 modifier = Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LogsScreen(state: UiState, vm: MailViewModel) {
+    val clipboard = LocalClipboardManager.current
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.logs)) },
+                navigationIcon = {
+                    IconButton(onClick = { vm.back() }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    TextButton(onClick = { clipboard.setText(AnnotatedString(state.logText)) }) {
+                        Text(stringResource(R.string.copy_log))
+                    }
+                    TextButton(onClick = { vm.clearLog() }) {
+                        Text(stringResource(R.string.clear_log))
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        val body = if (state.logText.isBlank()) stringResource(R.string.logs_empty) else state.logText
+        SelectionContainer {
+            Text(
+                text = body,
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                style = MaterialTheme.typography.bodySmall
             )
         }
     }

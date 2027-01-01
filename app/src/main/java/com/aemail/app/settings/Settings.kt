@@ -20,6 +20,10 @@ class Settings(context: Context) {
         get() = prefs.getInt(KEY_THEME, THEME_SYSTEM)
         set(value) = prefs.edit().putInt(KEY_THEME, value).apply()
 
+    var imapScopePrompted: Boolean
+        get() = prefs.getBoolean(KEY_SCOPE_PROMPTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SCOPE_PROMPTED, value).apply()
+
     fun clearAccount() {
         prefs.edit().remove(KEY_EMAIL).apply()
     }
@@ -32,5 +36,6 @@ class Settings(context: Context) {
         private const val KEY_EMAIL = "account_email"
         private const val KEY_PUSH = "push_enabled"
         private const val KEY_THEME = "theme_mode"
+        private const val KEY_SCOPE_PROMPTED = "imap_scope_prompted"
     }
 }

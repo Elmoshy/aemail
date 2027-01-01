@@ -48,6 +48,10 @@ class Settings(context: Context) {
         get() = prefs.getLong(KEY_PUSH_UID, 0L)
         set(value) = prefs.edit().putLong(KEY_PUSH_UID, value).apply()
 
+    var pushLastMessageId: String?
+        get() = prefs.getString(KEY_PUSH_MSG_ID, null)
+        set(value) = prefs.edit().putString(KEY_PUSH_MSG_ID, value).apply()
+
     fun clearAccount() {
         prefs.edit().remove(KEY_EMAIL).apply()
     }
@@ -68,5 +72,6 @@ class Settings(context: Context) {
         private const val KEY_PUSH_NOTIFY_AT = "push_notify_at"
         private const val KEY_PUSH_NOTIFY_TEXT = "push_notify_text"
         private const val KEY_PUSH_UID = "push_last_uid"
+        private const val KEY_PUSH_MSG_ID = "push_last_msg_id"
     }
 }

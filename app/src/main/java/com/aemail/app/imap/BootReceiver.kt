@@ -12,6 +12,7 @@ class BootReceiver : BroadcastReceiver() {
         val settings = Settings(context)
         if (!settings.pushEnabled) return
         if (settings.accountEmail.isNullOrBlank()) return
+        PushWatchdogReceiver.schedule(context)
         PushService.start(context)
     }
 }

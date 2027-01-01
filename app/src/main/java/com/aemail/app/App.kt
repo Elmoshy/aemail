@@ -10,6 +10,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Logs.init(this)
+        com.aemail.app.imap.PushWatchdogReceiver.schedule(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             Logs.add("crash", Logs.stack(error))

@@ -183,6 +183,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         val text = buildString {
             append("الحساب: ").append(auth.email() ?: "غير مسجل").append('\n')
             append("البوش مفعّل: ").append(if (settings.pushEnabled) "أيوه" else "لأ").append('\n')
+            append("الخدمة شغالة دلوقتي: ").append(if (PushService.alive) "أيوه" else "لأ").append('\n')
             append("حالة الخدمة: ").append(settings.pushStatus ?: "لم تبدأ").append('\n')
             append("آخر اتصال ناجح: ").append(last(settings.pushLastConnectAt)).append('\n')
             append("آخر خطأ: ").append(settings.pushLastError ?: "—").append('\n')

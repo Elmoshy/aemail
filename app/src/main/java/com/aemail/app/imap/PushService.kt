@@ -44,6 +44,17 @@ class PushService : Service() {
     @Volatile
     private var client: ImapClient? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        alive = true
+        Logs.add("push", "service created")
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        Logs.add("push", "task removed, staying alive")
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -52,14 +63,25 @@ class PushService : Service() {
             return START_NOT_STICKY
         }
         Settings(this).pushStatus = "starting"
-        startAsForeground(getString(R.string.push_connecting))
+        try {
+            startAsForeground(getString(R.string.push_connecting))
+        } catch (e: Exception) {
+            Settings(this).pushStatus = "fgs_failed"
+            Settings(this).pushLastError = Logs.describe(e)
+            Logs.add("push", "startForeground failed: " + Logs.describe(e))
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (loop?.isActive != true) {
             loop = scope.launch { runLoop() }
+            scope.launch { pollLoop() }
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
+        alive = false
+        Logs.add("push", "service destroyed")
         runCatching { client?.close() }
         client = null
         scope.cancel()
@@ -137,6 +159,24 @@ class PushService : Service() {
                 runCatching { client?.close() }
                 client = null
             }
+        }
+    }
+
+    /** Safety net: once a minute check the newest unread through Gmail itself. */
+    private suspend fun pollLoop() {
+        val settings = Settings(this)
+        while (scope.isActive) {
+            delay(60000L)
+            if (!settings.pushEnabled) return
+            runCatching {
+                val token = auth.gmailToken()
+                val (ids, _) = GmailApi.listIds(token, "INBOX", null, "is:unread")
+                val newest = ids.firstOrNull() ?: return@runCatching
+                if (newest == settings.pushLastMessageId) return@runCatching
+                val item = GmailMapper.toItem(GmailApi.getMessage(token, newest))
+                Logs.add("push", "poll found " + newest)
+                notifyMail(NewMail(gmailId = newest, from = item.fromName, subject = item.subject))
+            }.onFailure { Logs.add("push", "poll failed: " + Logs.describe(it)) }
         }
     }
 
@@ -225,6 +265,7 @@ class PushService : Service() {
         val settings = Settings(this)
         settings.pushLastNotifyAt = System.currentTimeMillis()
         settings.pushLastNotifyText = title + " — " + subject
+        mail.gmailId?.let { settings.pushLastMessageId = it }
         mail.uid?.let { settings.pushLastUid = it }
         Logs.add("push", "notified: " + title)
     }
@@ -271,6 +312,9 @@ class PushService : Service() {
     }
 
     companion object {
+        @Volatile
+        var alive: Boolean = false
+
         const val ACTION_START = "com.aemail.app.push.START"
         const val ACTION_STOP = "com.aemail.app.push.STOP"
         private const val SERVICE_ID = 1001

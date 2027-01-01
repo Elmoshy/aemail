@@ -10,6 +10,9 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.rememberSplineBasedDecay
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -342,7 +345,13 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
         else -> R.string.empty_inbox
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    // One UI feel: the title follows the finger 1:1, then settles decisively with a
+    // fast-out curve and no bounce, instead of Compose's springy default.
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        state = rememberTopAppBarState(),
+        snapAnimationSpec = tween(durationMillis = 280, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)),
+        flingAnimationSpec = rememberSplineBasedDecay()
+    )
     val listState = rememberLazyListState()
 
     Scaffold(

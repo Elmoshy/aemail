@@ -45,7 +45,7 @@ object GmailApi {
         val ids = ArrayList<String>()
         if (array != null) {
             for (index in 0 until array.length()) {
-                val id = json.optJSONObject(index)?.optString("id").orEmpty()
+                val id = array.optJSONObject(index)?.optString("id").orEmpty()
                 if (id.isNotEmpty()) ids.add(id)
             }
         }

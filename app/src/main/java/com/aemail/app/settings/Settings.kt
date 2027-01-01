@@ -52,6 +52,10 @@ class Settings(context: Context) {
         get() = prefs.getString(KEY_PUSH_MSG_ID, null)
         set(value) = prefs.edit().putString(KEY_PUSH_MSG_ID, value).apply()
 
+    var pushMinimalNotification: Boolean
+        get() = prefs.getBoolean(KEY_PUSH_MIN_NOTIF, false)
+        set(value) = prefs.edit().putBoolean(KEY_PUSH_MIN_NOTIF, value).apply()
+
     fun clearAccount() {
         prefs.edit().remove(KEY_EMAIL).apply()
     }
@@ -73,5 +77,6 @@ class Settings(context: Context) {
         private const val KEY_PUSH_NOTIFY_TEXT = "push_notify_text"
         private const val KEY_PUSH_UID = "push_last_uid"
         private const val KEY_PUSH_MSG_ID = "push_last_msg_id"
+        private const val KEY_PUSH_MIN_NOTIF = "push_min_notif"
     }
 }

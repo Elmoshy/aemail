@@ -105,17 +105,23 @@ class PushService : Service() {
                 settings.pushStatus = "no_account"
                 settings.pushLastError = "no signed-in account with the full mail scope"
                 Logs.add("push", "no account with mail scope, waiting")
-                updateStatus(getString(R.string.push_needs_permission))
-                delay(120000L)
+                updateStatus(getString(R.string.push_no_account))
+                delay(60000L)
                 continue
             }
             try {
-                val token = auth.imapToken()
+                settings.pushStatus = "token"
+                val token = runCatching { auth.imapToken() }
+                    .onFailure { Logs.add("push", "token failed: " + Logs.describe(it)) }
+                    .getOrThrow()
                 val imap = ImapClient(email, token)
                 client = imap
                 settings.pushStatus = "connecting"
+                updateStatus(getString(R.string.push_connecting))
                 imap.connect()
+                Logs.add("push", "connected to imap.gmail.com")
                 imap.login()
+                Logs.add("push", "imap auth ok")
                 val box = imap.selectInbox()
                 var count = box.exists
                 backoff = 2000L
@@ -147,7 +153,7 @@ class PushService : Service() {
                 Logs.add("push", "auth failed: " + (e.message ?: ""))
                 updateStatus(getString(R.string.push_needs_permission))
                 notifyProblem(getString(R.string.push_needs_permission))
-                delay(300000L)
+                delay(60000L)
             } catch (e: Exception) {
                 settings.pushStatus = "offline"
                 settings.pushLastError = Logs.describe(e)
@@ -189,16 +195,21 @@ class PushService : Service() {
         }
     }
 
-    private fun serviceNotification(text: String): Notification =
-        NotificationCompat.Builder(this, App.CHANNEL_SERVICE)
+    private fun serviceNotification(text: String): Notification {
+        val minimal = Settings(this).pushMinimalNotification
+        return NotificationCompat.Builder(this, App.CHANNEL_SERVICE)
             .setSmallIcon(R.drawable.ic_stat_mail)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(text)
+            .setContentText(if (minimal) getString(R.string.push_service_short) else text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setContentIntent(appIntent())
             .build()
+    }
 
     private fun appIntent(): PendingIntent {
         val intent = Intent(this, MainActivity::class.java).apply {

@@ -821,6 +821,21 @@ private fun SettingsScreen(state: UiState, vm: MailViewModel) {
                 }
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.push_minimal_title))
+                    Text(
+                        text = stringResource(R.string.push_minimal_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = state.pushMinimal, onCheckedChange = { vm.setPushMinimal(it) })
+            }
+
             HorizontalDivider()
 
             SectionTitle(stringResource(R.string.diagnostics))

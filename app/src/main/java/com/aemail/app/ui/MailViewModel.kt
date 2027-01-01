@@ -52,6 +52,7 @@ data class UiState(
     val consent: Intent? = null,
     val needsMailScope: Boolean = false,
     val pushEnabled: Boolean = true,
+    val pushMinimal: Boolean = false,
     val themeMode: Int = Settings.THEME_DARK,
     val logText: String = ""
 )
@@ -71,6 +72,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
             email = auth.rawAccount()?.email,
             needsMailScope = auth.needsMailScope(),
             pushEnabled = settings.pushEnabled,
+            pushMinimal = settings.pushMinimalNotification,
             themeMode = settings.themeMode
         )
     )
@@ -540,6 +542,12 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             PushService.stop(context)
         }
+    }
+
+    fun setPushMinimal(minimal: Boolean) {
+        settings.pushMinimalNotification = minimal
+        _state.update { it.copy(pushMinimal = minimal) }
+        PushService.start(getApplication())
     }
 
     fun setTheme(mode: Int) {

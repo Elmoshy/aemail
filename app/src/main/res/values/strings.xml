@@ -64,6 +64,10 @@
     <string name="push_connecting">بيتصل بجيميل…</string>
     <string name="push_connected">متابع بريدك</string>
     <string name="push_offline">الشبكة واقعة، بيحاول تاني…</string>
+    <string name="push_no_account">محتاج تسجيل دخول تاني</string>
+    <string name="push_service_short">ÆMail شغال</string>
+    <string name="push_minimal_title">إخفاء تفاصيل إشعار الخدمة</string>
+    <string name="push_minimal_desc">يسيب إشعار صغير مكتوب فيه ÆMail شغال بس</string>
     <string name="push_needs_permission">محتاج إذن قراءة البريد كامل عشان البوش يشتغل</string>
     <string name="push_scope_help">البوش محتاج إذن إضافي على حساب جوجل (قراءة البريد كامل). لو الإذن مش متاح في الكونسول، فعّله من OAuth consent screen.</string>
 

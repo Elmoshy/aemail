@@ -122,6 +122,9 @@
     <string name="grant_scope">منح إذن البريد</string>
     <string name="version">الإصدار</string>
     <string name="error_generic">حصل خطأ</string>
+    <string name="error_rate_limit">جوجل رفضت الطلبات مؤقتًا (تجاوزنا حد الاستخدام). بنحاول تاني بعد شوية — استنى ثانية واضغط تحديث.</string>
+    <string name="diag_api_calls">طلبات جوجل في آخر دقيقة:</string>
+    <string name="diag_api_last">آخر طلب:</string>
     <string name="error_title">تفاصيل الخطأ</string>
     <string name="crash_title">التطبيق وقع آخر مرة. ده نص الخطأ:</string>
     <string name="crash_continue">جرّب تاني</string>

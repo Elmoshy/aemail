@@ -6,14 +6,45 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-class HttpException(val code: Int, val body: String) : Exception("HTTP $code")
+class HttpException(val code: Int, val body: String) : Exception("HTTP $code") {
+
+    /** Gmail says we asked for too much, too fast. Worth retrying, never worth crashing. */
+    val rateLimited: Boolean
+        get() = code == 403 && RATE_LIMIT.containsMatchIn(body)
+
+    private companion object {
+        val RATE_LIMIT = Regex(
+            "(?i)rateLimitExceeded|userRateLimitExceeded|quotaExceeded|Quota exceeded|Too many requests"
+        )
+    }
+}
+
+/** Counts Gmail calls so the diagnostics screen can show how hard the app is pushing. */
+object ApiStats {
+
+    private val stamps = ArrayDeque<Long>()
+
+    @Synchronized
+    fun record() {
+        val now = System.currentTimeMillis()
+        stamps.addLast(now)
+        while (stamps.isNotEmpty() && now - stamps.first() > 60_000L) stamps.removeFirst()
+    }
+
+    @Synchronized
+    fun lastMinute(): Int = stamps.size
+
+    @Synchronized
+    fun lastAt(): Long = stamps.lastOrNull() ?: 0L
+}
 
 object GmailApi {
 
     private const val BASE = "https://gmail.googleapis.com/gmail/v1/users/me"
 
     fun listIds(token: String, label: String, pageToken: String?, query: String?): Pair<List<String>, String?> {
-        val url = StringBuilder("$BASE/messages?maxResults=40")
+        val url = StringBuilder("$BASE/messages?maxResults=25")
+        url.append("&fields=messages/id,nextPageToken")
         url.append("&labelIds=").append(URLEncoder.encode(label, "UTF-8"))
         if (!pageToken.isNullOrBlank()) {
             url.append("&pageToken=").append(URLEncoder.encode(pageToken, "UTF-8"))
@@ -35,7 +66,8 @@ object GmailApi {
     }
 
     fun listByQuery(token: String, query: String, pageToken: String?): Pair<List<String>, String?> {
-        val url = StringBuilder("$BASE/messages?maxResults=40")
+        val url = StringBuilder("$BASE/messages?maxResults=25")
+        url.append("&fields=messages/id,nextPageToken")
         url.append("&q=").append(URLEncoder.encode(query, "UTF-8"))
         if (!pageToken.isNullOrBlank()) {
             url.append("&pageToken=").append(URLEncoder.encode(pageToken, "UTF-8"))
@@ -52,8 +84,19 @@ object GmailApi {
         return ids to json.optString("nextPageToken").takeIf { it.isNotBlank() }
     }
 
-    fun getMessage(token: String, id: String): JSONObject =
-        JSONObject(request("GET", "$BASE/messages/$id?format=full", token, null))
+    /**
+     * List rows only need headers, snippet, labels and the date, and metadata costs a
+     * quarter of what a full message costs against the per-minute quota.
+     */
+    fun getMessage(token: String, id: String, format: String = "full"): JSONObject {
+        val suffix = if (format == "metadata") {
+            "?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date" +
+                "&fields=id,threadId,snippet,internalDate,labelIds,payload/headers"
+        } else {
+            "?format=full"
+        }
+        return JSONObject(request("GET", "$BASE/messages/$id$suffix", token, null))
+    }
 
     fun send(token: String, raw: String, threadId: String?): String {
         val body = JSONObject().put("raw", raw)
@@ -78,6 +121,7 @@ object GmailApi {
     }
 
     private fun request(method: String, url: String, token: String, body: String?): String {
+        ApiStats.record()
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method

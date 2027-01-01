@@ -8,6 +8,7 @@ import com.aemail.app.R
 import com.aemail.app.auth.AuthException
 import com.aemail.app.auth.GoogleAuthManager
 import com.aemail.app.imap.PushService
+import com.aemail.app.mail.ApiStats
 import com.aemail.app.mail.AuthExpiredException
 import com.aemail.app.mail.Logs
 import com.aemail.app.mail.MailSignal
@@ -98,7 +99,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
             loadInbox()
             if (settings.pushEnabled) PushService.start(application)
         }
-        viewModelScope.launch {
+        safeLaunch {
             MailSignal.tick.drop(1).collect {
                 if (_state.value.screen == Screen.INBOX && !_state.value.selectionMode) loadInbox()
             }
@@ -106,6 +107,22 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun string(id: Int): String = getApplication<Application>().getString(id)
+
+    /** Nothing launched here may take the app down: a failure becomes an on-screen banner. */
+    private fun safeLaunch(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                Logs.add("vm", Logs.stack(failure))
+                _state.update {
+                    it.copy(loading = false, loadingMore = false, error = Logs.describe(failure))
+                }
+            }
+        }
+    }
 
     private fun fail(failure: Throwable, prefix: String? = null): String {
         Logs.add("ui", prefix.orEmpty() + " " + Logs.describe(failure))
@@ -115,6 +132,8 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         }
         val detail = Logs.describe(failure)
         val friendly = when {
+            failure is com.aemail.app.mail.HttpException && failure.rateLimited ->
+                string(R.string.error_rate_limit)
             failure is com.aemail.app.mail.HttpException && failure.code == 401 ->
                 string(R.string.error_401) + "\n" + detail
             failure is com.aemail.app.mail.HttpException && failure.code == 403 ->
@@ -198,7 +217,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadArchive() {
         if (!_state.value.signedIn) return
-        viewModelScope.launch {
+        safeLaunch {
             _state.update { it.copy(loading = true, error = null) }
             runCatching { repository.archiveList() }
                 .onSuccess { page ->
@@ -212,7 +231,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadSpam() {
         if (!_state.value.signedIn) return
-        viewModelScope.launch {
+        safeLaunch {
             _state.update { it.copy(loading = true, error = null) }
             runCatching { repository.spamList() }
                 .onSuccess { page ->
@@ -226,7 +245,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadTrash() {
         if (!_state.value.signedIn) return
-        viewModelScope.launch {
+        safeLaunch {
             _state.update { it.copy(loading = true, error = null) }
             runCatching { repository.trashList() }
                 .onSuccess { page ->
@@ -256,6 +275,8 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
                 .append(' ').append(string(R.string.diag_last_exists)).append(' ').append(last(settings.pushLastExistsAt)).append('\n')
             append(string(R.string.diag_notified)).append(' ').append(settings.pushNotifyCount)
                 .append(' ').append(string(R.string.diag_last_notify)).append(' ').append(last(settings.pushLastNotifyAt)).append('\n')
+            append(string(R.string.diag_api_calls)).append(' ').append(ApiStats.lastMinute())
+                .append(' ').append(string(R.string.diag_api_last)).append(' ').append(last(ApiStats.lastAt())).append('\n')
             append(string(R.string.diag_poll)).append(' ').append(last(settings.pushLastPollAt))
                 .append(' ').append(string(R.string.diag_unread)).append(' ').append(settings.pushPollUnread).append('\n')
             append(string(R.string.diag_last_error)).append(' ').append(settings.pushLastError ?: string(R.string.diag_none)).append('\n')
@@ -312,13 +333,19 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
             Screen.TRASH -> loadTrash()
             Screen.ARCHIVE -> loadArchive()
             Screen.SPAM -> loadSpam()
-            else -> loadInbox()
+            else -> loadInbox(force = true)
         }
     }
 
-    private fun loadInbox() {
+    @Volatile
+    private var lastInboxLoad = 0L
+
+    private fun loadInbox(force: Boolean = false) {
         if (!_state.value.signedIn) return
-        viewModelScope.launch {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastInboxLoad < 15_000L) return
+        lastInboxLoad = now
+        safeLaunch {
             _state.update { it.copy(loading = true, error = null) }
             runCatching { repository.inbox() }
                 .onSuccess { page ->
@@ -334,7 +361,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadSent() {
         if (!_state.value.signedIn) return
-        viewModelScope.launch {
+        safeLaunch {
             _state.update { it.copy(loading = true, error = null) }
             runCatching { repository.sent() }
                 .onSuccess { page ->
@@ -352,7 +379,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         if (settings.imapScopePrompted && !force) return
         if (scopeRequestRunning) return
         scopeRequestRunning = true
-        viewModelScope.launch {
+        safeLaunch {
             try {
                 auth.imapToken()
                 Logs.add("auth", "full mail scope already granted")
@@ -393,7 +420,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
             else -> current.inboxNext
         }
         if (pageToken.isNullOrBlank()) return
-        viewModelScope.launch {
+        safeLaunch {
             _state.update { it.copy(loadingMore = true) }
             val screen = current.screen
             val result = runCatching {
@@ -457,7 +484,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     fun spamSelected() {
         val ids = _state.value.selected.toList()
         if (ids.isEmpty()) return
-        viewModelScope.launch {
+        safeLaunch {
             ids.forEach { id -> repository.spam(id) }
             finishSelection()
             _state.update { it.copy(notice = string(R.string.spam_action)) }
@@ -468,7 +495,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     fun archiveSelected() {
         val ids = _state.value.selected.toList()
         if (ids.isEmpty()) return
-        viewModelScope.launch {
+        safeLaunch {
             ids.forEach { id -> repository.archive(id) }
             finishSelection()
             _state.update { it.copy(notice = string(R.string.archive)) }
@@ -479,7 +506,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     fun trashSelected() {
         val ids = _state.value.selected.toList()
         if (ids.isEmpty()) return
-        viewModelScope.launch {
+        safeLaunch {
             ids.forEach { id -> repository.trash(id) }
             finishSelection()
             _state.update { it.copy(notice = string(R.string.delete)) }
@@ -490,7 +517,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     fun markReadSelected() {
         val ids = _state.value.selected.toList()
         if (ids.isEmpty()) return
-        viewModelScope.launch {
+        safeLaunch {
             ids.forEach { id -> repository.markRead(id, true) }
             finishSelection()
             loadInbox()
@@ -509,7 +536,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         _state.update {
             it.copy(screen = Screen.DETAIL, listScreen = list, detail = null, detailLoading = true, error = null)
         }
-        viewModelScope.launch {
+        safeLaunch {
             runCatching { repository.message(id) }
                 .onSuccess { detail ->
                     _state.update { it.copy(detail = detail, detailLoading = false) }
@@ -572,7 +599,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val current = _state.value
-        viewModelScope.launch {
+        safeLaunch {
             _state.update { it.copy(sending = true, error = null) }
             repository.send(
                 to = to.trim(),
@@ -595,7 +622,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
 
     fun archiveCurrent() {
         val id = _state.value.detail?.item?.id ?: return
-        viewModelScope.launch {
+        safeLaunch {
             repository.archive(id)
                 .onSuccess {
                     _state.update { it.copy(screen = it.listScreen, detail = null, notice = string(R.string.archive)) }
@@ -609,7 +636,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
 
     fun trashCurrent() {
         val id = _state.value.detail?.item?.id ?: return
-        viewModelScope.launch {
+        safeLaunch {
             repository.trash(id)
                 .onSuccess {
                     _state.update { it.copy(screen = it.listScreen, detail = null, notice = string(R.string.delete)) }
@@ -623,7 +650,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
 
     fun restoreCurrent() {
         val id = _state.value.detail?.item?.id ?: return
-        viewModelScope.launch {
+        safeLaunch {
             repository.restore(id)
                 .onSuccess {
                     _state.update { it.copy(screen = Screen.TRASH, detail = null, notice = string(R.string.restore)) }
@@ -635,7 +662,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteForeverCurrent() {
         val id = _state.value.detail?.item?.id ?: return
-        viewModelScope.launch {
+        safeLaunch {
             repository.deleteForever(id)
                 .onSuccess {
                     _state.update { it.copy(screen = Screen.TRASH, detail = null, notice = string(R.string.delete)) }
@@ -647,7 +674,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
 
     fun markUnreadCurrent() {
         val id = _state.value.detail?.item?.id ?: return
-        viewModelScope.launch {
+        safeLaunch {
             repository.markRead(id, false)
             _state.update { it.copy(screen = it.listScreen, detail = null) }
             loadInbox()
@@ -694,7 +721,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
             settings.clearAccount()
             repository.invalidateToken()
             Logs.add("auth", "signed out")
-            viewModelScope.launch {
+            safeLaunch {
                 _state.value = UiState(
                     signedIn = false,
                     pushEnabled = settings.pushEnabled,

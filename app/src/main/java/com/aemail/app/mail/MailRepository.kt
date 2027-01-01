@@ -4,6 +4,7 @@ import com.aemail.app.auth.AuthException
 import com.aemail.app.auth.GoogleAuthManager
 import com.aemail.app.settings.Settings
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -58,24 +59,42 @@ class MailRepository(
 
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
 
+    /** Gmail rate limits pass: wait a little and ask again instead of failing the screen. */
+    private suspend fun <T> retrying(block: suspend () -> T): T {
+        var wait = 3000L
+        var failure: HttpException? = null
+        for (attempt in 0 until 3) {
+            try {
+                return block()
+            } catch (e: HttpException) {
+                if (!e.rateLimited) throw e
+                failure = e
+                Logs.add("gmail", "rate limited, retrying in " + wait + "ms")
+                if (attempt < 2) delay(wait)
+                wait *= 2
+            }
+        }
+        throw failure ?: IllegalStateException("rate limited")
+    }
+
     suspend fun inbox(pageToken: String? = null): Page = io {
-        withToken { token -> load("INBOX", pageToken, token) }
+        retrying { withToken { token -> load("INBOX", pageToken, token) } }
     }
 
     suspend fun trashList(pageToken: String? = null): Page = io {
-        withToken { token -> load("TRASH", pageToken, token) }
+        retrying { withToken { token -> load("TRASH", pageToken, token) } }
     }
 
     suspend fun sent(pageToken: String? = null): Page = io {
-        withToken { token -> load("SENT", pageToken, token) }
+        retrying { withToken { token -> load("SENT", pageToken, token) } }
     }
 
     suspend fun archiveList(pageToken: String? = null): Page = io {
-        withToken { token -> loadQuery(ARCHIVE_QUERY, pageToken, token) }
+        retrying { withToken { token -> loadQuery(ARCHIVE_QUERY, pageToken, token) } }
     }
 
     suspend fun spamList(pageToken: String? = null): Page = io {
-        withToken { token -> load("SPAM", pageToken, token) }
+        retrying { withToken { token -> load("SPAM", pageToken, token) } }
     }
 
     private suspend fun loadQuery(query: String, pageToken: String?, token: String): Page {
@@ -87,7 +106,7 @@ class MailRepository(
         ids.chunked(8).flatMap { chunk ->
             chunk.map { id ->
                 async(Dispatchers.IO) {
-                    runCatching { GmailMapper.toItem(GmailApi.getMessage(token, id)) }
+                    runCatching { GmailMapper.toItem(GmailApi.getMessage(token, id, "metadata")) }
                         .onFailure { Logs.add("gmail", "message $id: " + Logs.describe(it)) }
                         .getOrNull()
                 }
@@ -101,7 +120,7 @@ class MailRepository(
             ids.chunked(8).flatMap { chunk ->
                 chunk.map { id ->
                     async(Dispatchers.IO) {
-                        runCatching { GmailMapper.toItem(GmailApi.getMessage(token, id)) }
+                        runCatching { GmailMapper.toItem(GmailApi.getMessage(token, id, "metadata")) }
                             .onFailure { Logs.add("gmail", "message $id: " + Logs.describe(it)) }
                             .getOrNull()
                     }

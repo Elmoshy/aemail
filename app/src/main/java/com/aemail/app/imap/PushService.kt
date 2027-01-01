@@ -89,8 +89,8 @@ class PushService : Service() {
             return START_NOT_STICKY
         }
         if (loop?.isActive != true) {
-            loop = scope.launch { runLoop() }
-            scope.launch { pollLoop() }
+            loop = scope.launch { runCatching { runLoop() }.onFailure { Logs.add("push", Logs.stack(it)) } }
+            scope.launch { runCatching { pollLoop() }.onFailure { Logs.add("push", Logs.stack(it)) } }
         }
         return START_STICKY
     }
@@ -203,7 +203,7 @@ class PushService : Service() {
     private suspend fun pollLoop() {
         val settings = Settings(this)
         while (scope.isActive) {
-            delay(60000L)
+            delay(POLL_INTERVAL_MS)
             if (!settings.pushEnabled) return
             runCatching {
                 val token = auth.gmailToken()
@@ -212,7 +212,7 @@ class PushService : Service() {
                 settings.pushPollUnread = ids.size
                 val newest = ids.firstOrNull() ?: return@runCatching
                 if (newest == settings.pushLastMessageId) return@runCatching
-                val item = GmailMapper.toItem(GmailApi.getMessage(token, newest))
+                val item = GmailMapper.toItem(GmailApi.getMessage(token, newest, "metadata"))
                 Logs.add("push", "poll found " + newest)
                 notifyMail(NewMail(gmailId = newest, from = item.fromName, subject = item.subject))
             }.onFailure { Logs.add("push", "poll failed: " + Logs.describe(it)) }
@@ -365,6 +365,9 @@ class PushService : Service() {
         const val ACTION_STOP = "com.aemail.app.push.STOP"
         private const val SERVICE_ID = 1001
         private const val IDLE_TIMEOUT_MS = 25 * 60 * 1000
+
+        /** Only a safety net now that IDLE carries the push: five minutes is plenty. */
+        private const val POLL_INTERVAL_MS = 5 * 60 * 1000L
 
         fun start(context: Context) {
             val intent = Intent(context, PushService::class.java).setAction(ACTION_START)

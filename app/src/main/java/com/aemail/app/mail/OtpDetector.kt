@@ -14,7 +14,12 @@ object OtpDetector {
         "رمز", "كود", "تحقق", "تأكيد"
     )
 
-    private val DIGITS = Regex("(?<![0-9])([0-9]{4,8})(?![0-9])")
+    /** Built lazily: a pattern that fails to compile must never take the app down. */
+    private val DIGITS: Regex? by lazy {
+        runCatching { Regex("(?<![0-9])([0-9]{4,8})(?![0-9])") }
+            .recoverCatching { Regex("[0-9]{4,8}") }
+            .getOrNull()
+    }
     private const val MAX_DISTANCE = 120
 
     fun find(text: String): String? {
@@ -25,7 +30,8 @@ object OtpDetector {
         val anchors = keywordPositions(lower)
         if (anchors.isEmpty()) return null
 
-        val candidates = DIGITS.findAll(normalized)
+        val digits = DIGITS ?: return null
+        val candidates = digits.findAll(normalized)
             .map { match -> match.groupValues[1] to match.range.first }
             .filter { (value, _) -> !looksLikeYear(value) }
             .toList()
@@ -58,7 +64,8 @@ object OtpDetector {
         val found = ArrayList<Pair<Int, Int>>()
         for (keyword in KEYWORDS) {
             if (keyword.all { it.code < 128 }) {
-                val pattern = Regex("\\b" + Regex.escape(keyword) + "\\b")
+                val pattern = runCatching { Regex("\\b" + Regex.escape(keyword) + "\\b") }.getOrNull()
+                    ?: continue
                 for (match in pattern.findAll(lower)) {
                     found.add(match.range.first to keyword.length)
                 }

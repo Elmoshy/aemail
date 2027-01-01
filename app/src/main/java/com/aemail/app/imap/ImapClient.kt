@@ -140,6 +140,14 @@ class ImapClient(
     fun transcriptTail(count: Int = 40): String =
         synchronized(transcript) { transcript.toList().takeLast(count).joinToString("\n") }
 
+    /** Reads the "{123}" size at the end of a server line without building a pattern. */
+    private fun literalSize(line: String): Int? {
+        if (!line.endsWith("}")) return null
+        val open = line.lastIndexOf('{')
+        if (open < 0 || open == line.length - 2) return null
+        return line.substring(open + 1, line.length - 1).toIntOrNull()
+    }
+
     private fun nextTag(): String = "a" + (++tagCounter)
 
     private fun send(line: String) {
@@ -162,11 +170,8 @@ class ImapClient(
                 while (true) {
                     val line = readLineRaw() ?: break
                     var literal: String? = null
-                    val match = LITERAL.find(line)
-                    if (match != null) {
-                        val size = match.groupValues[1].toIntOrNull() ?: 0
-                        if (size > 0) literal = readBytes(size)
-                    }
+                    val size = literalSize(line)
+                    if (size != null && size > 0) literal = readBytes(size)
                     serverLines++
                     note("S: " + line)
                     if (line.startsWith("* BYE") || line.contains(" EXISTS")) Logs.add("imap", line.take(160))
@@ -251,6 +256,5 @@ class ImapClient(
         private const val IDLE_START_TIMEOUT_MS = 30000L
         private const val TRANSCRIPT_LINES = 80
         private const val EOF = "___eof___"
-        private val LITERAL = Regex("\\{(\\d+)}$")
     }
 }

@@ -24,6 +24,12 @@ class MailRepository(
     @Volatile
     private var cachedAt: Long = 0L
 
+    /** Message rows already fetched, so a refresh only pays for what is new. */
+    private val items = object : LinkedHashMap<String, MailItem>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MailItem>): Boolean =
+            size > 300
+    }
+
     private suspend fun token(): String {
         val now = System.currentTimeMillis()
         val current = cachedToken
@@ -37,6 +43,16 @@ class MailRepository(
     fun invalidateToken() {
         cachedToken = null
         cachedAt = 0L
+        synchronized(items) { items.clear() }
+    }
+
+    private suspend fun item(id: String, token: String): MailItem? {
+        synchronized(items) { items[id] }?.let { return it }
+        val fetched = runCatching {
+            GmailMapper.toItem(GmailApi.getMessage(token, id, "metadata"))
+        }.getOrNull() ?: return null
+        synchronized(items) { items[id] = fetched }
+        return fetched
     }
 
     private suspend fun <T> withToken(block: suspend (String) -> T): T {
@@ -105,11 +121,7 @@ class MailRepository(
     private suspend fun fetchAll(ids: List<String>, token: String): List<MailItem> = coroutineScope {
         ids.chunked(8).flatMap { chunk ->
             chunk.map { id ->
-                async(Dispatchers.IO) {
-                    runCatching { GmailMapper.toItem(GmailApi.getMessage(token, id, "metadata")) }
-                        .onFailure { Logs.add("gmail", "message $id: " + Logs.describe(it)) }
-                        .getOrNull()
-                }
+                async(Dispatchers.IO) { item(id, token) }
             }.awaitAll()
         }
     }.filterNotNull()
@@ -119,11 +131,7 @@ class MailRepository(
         val items = coroutineScope {
             ids.chunked(8).flatMap { chunk ->
                 chunk.map { id ->
-                    async(Dispatchers.IO) {
-                        runCatching { GmailMapper.toItem(GmailApi.getMessage(token, id, "metadata")) }
-                            .onFailure { Logs.add("gmail", "message $id: " + Logs.describe(it)) }
-                            .getOrNull()
-                    }
+                    async(Dispatchers.IO) { item(id, token) }
                 }.awaitAll()
             }
         }.filterNotNull()
@@ -135,6 +143,7 @@ class MailRepository(
     }
 
     suspend fun markRead(id: String, read: Boolean): Result<Unit> = runCatching {
+        forget(id)
         io {
             withToken { token ->
                 if (read) {
@@ -144,6 +153,10 @@ class MailRepository(
                 }
             }
         }
+    }
+
+    fun forget(id: String) {
+        synchronized(items) { items.remove(id) }
     }
 
     suspend fun archive(id: String): Result<Unit> = runCatching {

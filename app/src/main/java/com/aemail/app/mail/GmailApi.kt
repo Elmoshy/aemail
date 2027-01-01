@@ -10,12 +10,15 @@ class HttpException(val code: Int, val body: String) : Exception("HTTP $code") {
 
     /** Gmail says we asked for too much, too fast. Worth retrying, never worth crashing. */
     val rateLimited: Boolean
-        get() = code == 403 && RATE_LIMIT.containsMatchIn(body)
+        get() = code == 403 && (RATE_LIMIT?.containsMatchIn(body)
+            ?: body.contains("Quota exceeded", ignoreCase = true))
 
     private companion object {
-        val RATE_LIMIT = Regex(
-            "(?i)rateLimitExceeded|userRateLimitExceeded|quotaExceeded|Quota exceeded|Too many requests"
-        )
+        val RATE_LIMIT: Regex? by lazy {
+            runCatching {
+                Regex("(?i)rateLimitExceeded|userRateLimitExceeded|quotaExceeded|Quota exceeded|Too many requests")
+            }.getOrNull()
+        }
     }
 }
 

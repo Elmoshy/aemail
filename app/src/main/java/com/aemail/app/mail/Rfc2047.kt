@@ -4,7 +4,9 @@ package com.aemail.app.mail
 /** Decodes RFC 2047 encoded words ("=?UTF-8?B?...?=") found in headers. */
 object Rfc2047 {
 
-    private val PATTERN = Regex("=\\?([^?]+)\\?([BbQq])\\?([^?]*)\\?=")
+    private val PATTERN: Regex? by lazy {
+        runCatching { Regex("=\\?([^?]+)\\?([BbQq])\\?([^?]*)\\?=") }.getOrNull()
+    }
 
     fun decode(value: String): String {
         if (!value.contains("=?")) return value

@@ -8,7 +8,7 @@
     <string name="channel_service_desc">إشعار ثابت بيوضح إن التطبيق متابع بريدك في الخلفية</string>
 
     <string name="sign_in_title">Æ Mail</string>
-    <string name="sign_in_sub">بريدك من جوجل. خفيف، سريع، من غير سيرفر في النص.</string>
+    <string name="sign_in_sub">خفيف وسريع، بريدك من غير إعلانات، وموفّر للبطارية.</string>
     <string name="sign_in_button">الدخول بجوجل</string>
     <string name="sign_in_note">التطبيق بيقرأ ويبعت من حسابك انت بس. مفيش بيانات بتعدّي على أي سيرفر تاني.</string>
     <string name="sign_in_failed">فشل تسجيل الدخول</string>
@@ -77,4 +77,7 @@
     <string name="copied">اتنسخ</string>
     <string name="sign_in_again">لازم تسجل دخول تاني</string>
     <string name="dismiss">تم</string>
+    <string name="code_label">كود: %1$s</string>
+    <string name="copy_code">نسخ الكود</string>
+    <string name="code_copied">اتنسخ %1$s</string>
 </resources>

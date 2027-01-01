@@ -18,6 +18,9 @@ import com.aemail.app.MainActivity
 import com.aemail.app.R
 import com.aemail.app.auth.AuthException
 import com.aemail.app.auth.GoogleAuthManager
+import com.aemail.app.mail.GmailApi
+import com.aemail.app.mail.GmailMapper
+import com.aemail.app.mail.OtpDetector
 import com.aemail.app.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,9 +64,10 @@ class PushService : Service() {
         super.onDestroy()
     }
 
+    private val auth by lazy { GoogleAuthManager(this) }
+
     private suspend fun runLoop() {
         val settings = Settings(this)
-        val auth = GoogleAuthManager(this)
         var backoff = 5000L
 
         while (scope.isActive) {
@@ -144,10 +148,11 @@ class PushService : Service() {
         if (canNotify()) manager.notify(SERVICE_ID, serviceNotification(text))
     }
 
-    private fun notifyMail(mail: NewMail) {
+    private suspend fun notifyMail(mail: NewMail) {
         val manager = getSystemService(NotificationManager::class.java) ?: return
         if (!canNotify()) return
 
+        val code = runCatching { detectCode(mail) }.getOrNull()
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (!mail.gmailId.isNullOrBlank()) putExtra(MainActivity.EXTRA_MESSAGE_ID, mail.gmailId)
@@ -158,18 +163,60 @@ class PushService : Service() {
         )
 
         val title = mail.from.ifBlank { getString(R.string.unknown_sender) }
-        val text = mail.subject.ifBlank { getString(R.string.no_subject) }
-        val notification = NotificationCompat.Builder(this, App.CHANNEL_MAIL)
+        val subject = mail.subject.ifBlank { getString(R.string.no_subject) }
+        val codeLine = if (code != null) getString(R.string.code_label, code) else null
+
+        val big = buildString {
+            if (codeLine != null) {
+                append(codeLine)
+                append("\n\n")
+            }
+            append(subject)
+        }
+
+        val builder = NotificationCompat.Builder(this, App.CHANNEL_MAIL)
             .setSmallIcon(R.drawable.ic_stat_mail)
             .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentText(codeLine ?: subject)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(big))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(pending)
-            .build()
-        manager.notify(key, notification)
+
+        if (code != null) {
+            val copyIntent = Intent(this, OtpCopyReceiver::class.java).apply {
+                action = OtpCopyReceiver.ACTION_COPY
+                putExtra(OtpCopyReceiver.EXTRA_CODE, code)
+            }
+            val copyPending = PendingIntent.getBroadcast(
+                this, key + 7, copyIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, getString(R.string.copy_code), copyPending)
+        }
+
+        manager.notify(key, builder.build())
     }
+
+    /** Reads the message text through Gmail (same account, no third party) and looks for a code. */
+    private suspend fun detectCode(mail: NewMail): String? {
+        val subject = mail.subject
+        val id = mail.gmailId
+        if (id.isNullOrBlank()) return OtpDetector.find(subject)
+        val body = runCatching {
+            val token = auth.gmailToken()
+            val detail = GmailMapper.toDetail(GmailApi.getMessage(token, id))
+            val text = detail.text ?: detail.html?.let { stripHtml(it) }
+            text.orEmpty().take(4000)
+        }.getOrDefault("")
+        return OtpDetector.find(subject + "\n" + body)
+    }
+
+    private fun stripHtml(html: String): String =
+        html.replace(Regex("<[^>]+>"), " ")
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace(Regex("\\s+"), " ")
 
     private fun canNotify(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true

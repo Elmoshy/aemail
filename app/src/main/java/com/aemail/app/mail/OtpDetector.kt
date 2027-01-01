@@ -1,0 +1,94 @@
+package com.aemail.app.mail
+
+/**
+ * Finds a one-time code inside a message, entirely on the device.
+ * No network, no model: keywords + digit runs + distance, and it stays quiet
+ * unless it is reasonably sure.
+ */
+object OtpDetector {
+
+    private val KEYWORDS = listOf(
+        "verification code", "security code", "confirmation code", "one-time", "one time",
+        "passcode", "password", "otp", "code", "pin",
+        "رمز التحقق", "رمز الدخول", "رمز التأكيد", "كود التحقق", "كود الدخول", "كود التأكيد",
+        "رمز", "كود", "تحقق", "تأكيد"
+    )
+
+    private val DIGITS = Regex("(?<![0-9])([0-9]{4,8})(?![0-9])")
+    private const val MAX_DISTANCE = 120
+
+    fun find(text: String): String? {
+        if (text.isBlank()) return null
+        val normalized = normalizeDigits(text)
+        val lower = normalized.lowercase()
+
+        val anchors = keywordPositions(lower)
+        if (anchors.isEmpty()) return null
+
+        val candidates = DIGITS.findAll(normalized)
+            .map { match -> match.groupValues[1] to match.range.first }
+            .filter { (value, _) -> !looksLikeYear(value) }
+            .toList()
+        if (candidates.isEmpty()) return null
+
+        var best: String? = null
+        var bestScore = Int.MAX_VALUE
+        for ((value, position) in candidates) {
+            for ((keywordStart, keywordLength) in anchors) {
+                val keywordEnd = keywordStart + keywordLength
+                val gap = if (position >= keywordEnd) {
+                    position - keywordEnd
+                } else {
+                    keywordStart - (position + value.length)
+                }
+                val distance = if (gap < 0) 0 else gap
+                if (distance > MAX_DISTANCE) continue
+                // closer wins; on a tie the longer code wins
+                val score = distance * 10 - value.length
+                if (score < bestScore) {
+                    bestScore = score
+                    best = value
+                }
+            }
+        }
+        return best
+    }
+
+    private fun keywordPositions(lower: String): List<Pair<Int, Int>> {
+        val found = ArrayList<Pair<Int, Int>>()
+        for (keyword in KEYWORDS) {
+            if (keyword.all { it.code < 128 }) {
+                val pattern = Regex("\\b" + Regex.escape(keyword) + "\\b")
+                for (match in pattern.findAll(lower)) {
+                    found.add(match.range.first to keyword.length)
+                }
+            } else {
+                var index = lower.indexOf(keyword)
+                while (index >= 0) {
+                    found.add(index to keyword.length)
+                    index = lower.indexOf(keyword, index + 1)
+                }
+            }
+        }
+        return found
+    }
+
+    private fun looksLikeYear(value: String): Boolean {
+        if (value.length != 4) return false
+        val number = value.toIntOrNull() ?: return false
+        return number in 1900..2100
+    }
+
+    private fun normalizeDigits(text: String): String {
+        val builder = StringBuilder(text.length)
+        for (char in text) {
+            val mapped = when (char) {
+                in '\u0660'..'\u0669' -> '0' + (char - '\u0660')
+                in '\u06F0'..'\u06F9' -> '0' + (char - '\u06F0')
+                else -> char
+            }
+            builder.append(mapped)
+        }
+        return builder.toString()
+    }
+}

@@ -137,6 +137,7 @@
     <string name="crash_title">التطبيق وقع آخر مرة. ده نص الخطأ:</string>
     <string name="crash_continue">جرّب تاني</string>
     <string name="crash_notification">حصل خطأ في Æ Mail — التفاصيل هنا</string>
+    <string name="error_not_found">الرسالة مش موجودة — يمكن اتحذفت أو اتنقلت.</string>
     <string name="error_401">التوكن مرفوض (401) — سجّل دخول تاني</string>
     <string name="error_403">جوجل رفضت الوصول (403) — السكوب أو الحساب مش متاح</string>
     <string name="copy_details">نسخ التفاصيل</string>

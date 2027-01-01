@@ -134,6 +134,8 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         val friendly = when {
             failure is com.aemail.app.mail.HttpException && failure.rateLimited ->
                 string(R.string.error_rate_limit)
+            failure is com.aemail.app.mail.HttpException && failure.code == 404 ->
+                string(R.string.error_not_found)
             failure is com.aemail.app.mail.HttpException && failure.code == 401 ->
                 string(R.string.error_401) + "\n" + detail
             failure is com.aemail.app.mail.HttpException && failure.code == 403 ->

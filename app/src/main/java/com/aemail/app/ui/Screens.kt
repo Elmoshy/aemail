@@ -8,7 +8,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +28,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,6 +45,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +59,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,10 +72,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -124,27 +127,18 @@ fun AppRoot(vm: MailViewModel, onSignIn: () -> Unit) {
     }
 }
 
-/** The AE-envelope mark, drawn from the same geometry as the launcher icon. */
-object LogoPaths {
-    const val BODY = "M29.0,22 H79.0 A7.0,7.0 0 0 1 86,29.0 V81.0 A7.0,7.0 0 0 1 79.0,88 H29.0 A7.0,7.0 0 0 1 22,81.0 V29.0 A7.0,7.0 0 0 1 29.0,22 Z"
-    const val GLYPH = "M22.20,26.98 L54.98,42.80 L56.80,39.02 L24.02,23.20 Z M53.02,42.80 L85.80,26.98 L83.98,23.20 L51.20,39.02 Z M51.67,50.62 L37.71,81.39 L42.08,83.38 L56.04,52.61 Z M50.46,51.40 L50.46,82.60 L55.26,82.60 L55.26,51.40 Z M42.64,71.95 L54.81,71.95 L54.81,68.05 L42.64,68.05 Z M50.46,56.80 L68.37,56.80 L68.37,52.00 L50.46,52.00 Z M50.91,69.55 L65.64,69.55 L65.64,65.65 L50.91,65.65 Z M50.46,82.00 L68.37,82.00 L68.37,77.20 L50.46,77.20 Z"
-}
-
+/** The AE-envelope mark, the same artwork as the launcher icon. */
 @Composable
 private fun AeMark(
     modifier: Modifier = Modifier,
-    envelopeColor: Color,
-    glyphColor: Color
+    tint: Color
 ) {
-    val envelope = remember { PathParser().parsePathString(LogoPaths.BODY).toPath() }
-    val glyph = remember { PathParser().parsePathString(LogoPaths.GLYPH).toPath() }
-    Canvas(modifier = modifier) {
-        val factor = size.minDimension / 108f
-        withTransform({ scale(factor, factor, pivot = Offset.Zero) }) {
-            drawPath(envelope, color = envelopeColor)
-            drawPath(glyph, color = glyphColor)
-        }
-    }
+    Image(
+        painter = painterResource(R.drawable.ic_mark),
+        contentDescription = null,
+        colorFilter = ColorFilter.tint(tint),
+        modifier = modifier
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -164,20 +158,19 @@ private fun SignInScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Surface(
-                shape = RoundedCornerShape(30.dp),
+                shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier.size(104.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     AeMark(
                         modifier = Modifier.size(72.dp),
-                        envelopeColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        glyphColor = MaterialTheme.colorScheme.primaryContainer
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
             }
 
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(24.dp))
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium,
@@ -193,15 +186,15 @@ private fun SignInScreen(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(Modifier.height(36.dp))
+            Spacer(Modifier.height(32.dp))
             Surface(
                 onClick = onSignIn,
                 enabled = !signingIn,
-                shape = RoundedCornerShape(26.dp),
-                color = Color(0xFFF1F3F4),
+                shape = RoundedCornerShape(28.dp),
+                color = BrandColors.googleButtonSurface,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .height(56.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
@@ -212,14 +205,14 @@ private fun SignInScreen(
                         text = "G",
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp,
-                        color = Color(0xFF4285F4)
+                        color = BrandColors.googleBlue
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
                         text = stringResource(
                             if (needsMailScope) R.string.scope_needed_button else R.string.sign_in_button
                         ),
-                        color = Color(0xFF1F1F1F),
+                        color = BrandColors.googleButtonContent,
                         fontWeight = FontWeight.Medium,
                         style = MaterialTheme.typography.labelLarge
                     )
@@ -227,7 +220,7 @@ private fun SignInScreen(
             }
 
             if (signingIn) {
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
             }
 
@@ -240,7 +233,7 @@ private fun SignInScreen(
             )
 
             if (!error.isNullOrBlank()) {
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
                 Text(
                     text = error,
                     color = MaterialTheme.colorScheme.error,
@@ -262,11 +255,11 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 title = {
                     Text(
                         stringResource(if (isSent) R.string.sent else R.string.inbox),
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleLarge
                     )
                 },
                 actions = {
@@ -280,9 +273,11 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { vm.composeNew() }) {
-                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.compose))
-            }
+            ExtendedFloatingActionButton(
+                onClick = { vm.composeNew() },
+                icon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                text = { Text(stringResource(R.string.compose)) }
+            )
         },
         bottomBar = {
             NavigationBar {
@@ -303,14 +298,17 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             ErrorCard(state.error, onRetry = { vm.retry() }, onDismiss = { vm.clearMessages() })
-            Box(Modifier.fillMaxWidth().weight(1f)) {
+            PullToRefreshBox(
+                isRefreshing = state.loading,
+                onRefresh = { vm.refresh() },
+                modifier = Modifier.fillMaxWidth().weight(1f)
+            ) {
             when {
                 state.loading && rows.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 state.error != null && rows.isEmpty() -> Unit
-                rows.isEmpty() -> Text(
-                    text = stringResource(if (isSent) R.string.empty_sent else R.string.empty_inbox),
-                    modifier = Modifier.align(Alignment.Center),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                rows.isEmpty() -> EmptyState(
+                    title = stringResource(if (isSent) R.string.empty_sent else R.string.empty_inbox),
+                    modifier = Modifier.align(Alignment.Center)
                 )
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     items(rows, key = { it.id }) { item ->
@@ -370,45 +368,57 @@ private fun ErrorCard(message: String?, onRetry: () -> Unit, onDismiss: () -> Un
 
 @Composable
 private fun MailRow(item: MailItem, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = item.fromName.ifBlank { item.fromAddress },
-                    fontWeight = if (item.unread) FontWeight.Bold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = formatDate(item.dateMs),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(Modifier.height(2.dp))
+    ListItem(
+        modifier = Modifier.clickable(onClick = onClick),
+        headlineContent = {
             Text(
-                text = subjectOrPlaceholder(item.subject),
-                fontWeight = if (item.unread) FontWeight.SemiBold else FontWeight.Normal,
+                text = item.fromName.ifBlank { item.fromAddress },
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (item.unread) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(2.dp))
+        },
+        supportingContent = {
+            Column {
+                Text(
+                    text = subjectOrPlaceholder(item.subject),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (item.unread) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = item.snippet,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        trailingContent = {
             Text(
-                text = item.snippet,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                text = formatDate(item.dateMs),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    )
+}
+
+@Composable
+private fun EmptyState(title: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -429,7 +439,7 @@ private fun DetailScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHo
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = { vm.back() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 actions = {
@@ -564,7 +574,7 @@ private fun ComposeScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarH
                 title = { Text(stringResource(R.string.compose)) },
                 navigationIcon = {
                     IconButton(onClick = { vm.back() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 actions = {
@@ -627,7 +637,7 @@ private fun SettingsScreen(state: UiState, vm: MailViewModel) {
                 title = { Text(stringResource(R.string.settings)) },
                 navigationIcon = {
                     IconButton(onClick = { vm.back() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 }
             )
@@ -734,7 +744,7 @@ private fun LogsScreen(state: UiState, vm: MailViewModel) {
                 title = { Text(stringResource(R.string.logs)) },
                 navigationIcon = {
                     IconButton(onClick = { vm.back() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 actions = {

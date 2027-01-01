@@ -4,6 +4,9 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -47,6 +50,26 @@ private val DarkColors = darkColorScheme(
     error = Color(0xFFF2B8B5)
 )
 
+/** M3 type scale tuned for Arabic: generous line heights, one family. */
+private val AETypography = Typography(
+    headlineMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 36.sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 30.sp),
+    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp),
+    titleSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 22.sp),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 26.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 22.sp),
+    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 18.sp),
+    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
+    labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp)
+)
+
+/** The only fixed colours left: the Google sign-in button keeps its brand look. */
+object BrandColors {
+    val googleBlue = Color(0xFF4285F4)
+    val googleButtonSurface = Color(0xFFF1F3F4)
+    val googleButtonContent = Color(0xFF1F1F1F)
+}
+
 @Composable
 fun AEMailTheme(mode: Int, content: @Composable () -> Unit) {
     val dark = when (mode) {
@@ -60,5 +83,5 @@ fun AEMailTheme(mode: Int, content: @Composable () -> Unit) {
     } else {
         if (dark) DarkColors else LightColors
     }
-    MaterialTheme(colorScheme = scheme, typography = Typography(), content = content)
+    MaterialTheme(colorScheme = scheme, typography = AETypography, content = content)
 }

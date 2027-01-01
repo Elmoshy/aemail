@@ -293,9 +293,12 @@ class PushService : Service() {
         if (canNotify()) manager.notify(SERVICE_ID, serviceNotification(text))
     }
 
+    /** What the message itself says, plus the code found in it if any. */
+    private class Body(val text: String?, val code: String?)
+
     /**
      * Posts the notification from the IMAP headers first, so it lands in about a second,
-     * and only then looks for a code and upgrades the same notification.
+     * and only then fills in the message text and any code, on the same notification.
      */
     private suspend fun notifyMail(mail: NewMail) {
         val id = mail.gmailId?.takeIf { it.isNotBlank() }
@@ -304,14 +307,28 @@ class PushService : Service() {
             return
         }
         postMailNotification(mail, null)
-        // the notification is already on screen; the code upgrade never holds up the next one
+        // the notification is already on screen; the text upgrade never holds up the next one
         scope.launch {
-            val code = runCatching { withTimeout(6000L) { detectCode(mail) } }.getOrNull() ?: return@launch
-            postMailNotification(mail, code)
+            val body = runCatching { withTimeout(8000L) { fetchBody(mail) } }.getOrNull() ?: return@launch
+            postMailNotification(mail, body)
         }
     }
 
-    private suspend fun postMailNotification(mail: NewMail, code: String?) {
+    private suspend fun fetchBody(mail: NewMail): Body {
+        val id = mail.gmailId
+        if (id.isNullOrBlank()) return Body(null, OtpDetector.find(mail.subject))
+        val token = auth.gmailToken()
+        val detail = GmailMapper.toDetail(GmailApi.getMessage(token, id))
+        val text = (detail.text ?: detail.html?.let { stripHtml(it) })
+            .orEmpty()
+            .replace(Regex("[ \\t]+"), " ")
+            .replace(Regex("\\n{3,}"), "\n\n")
+            .trim()
+            .take(BODY_CHARS)
+        return Body(text.ifBlank { null }, OtpDetector.find(mail.subject + "\n" + text))
+    }
+
+    private suspend fun postMailNotification(mail: NewMail, body: Body?) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (!canNotify()) return
         val intent = Intent(this, MainActivity::class.java).apply {
@@ -325,20 +342,26 @@ class PushService : Service() {
 
         val title = mail.from.ifBlank { getString(R.string.unknown_sender) }
         val subject = mail.subject.ifBlank { getString(R.string.no_subject) }
+        val code = body?.code
         val codeLine = if (code != null) getString(R.string.code_label, code) else null
 
+        // collapsed: sender + subject. open: the subject and what the message says, code last.
         val big = buildString {
-            if (codeLine != null) {
-                append(codeLine)
-                append("\n\n")
-            }
             append(subject)
+            body?.text?.let { text ->
+                append("\n\n")
+                append(text)
+            }
+            if (codeLine != null) {
+                append("\n\n")
+                append(codeLine)
+            }
         }
 
         val builder = NotificationCompat.Builder(this, App.CHANNEL_MAIL)
             .setSmallIcon(R.drawable.ic_stat_mail)
             .setContentTitle(title)
-            .setContentText(codeLine ?: subject)
+            .setContentText(subject)
             .setStyle(NotificationCompat.BigTextStyle().bigText(big))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -358,7 +381,7 @@ class PushService : Service() {
         }
 
         manager.notify(key, builder.build())
-        if (code != null) return
+        if (body != null) return
         MailSignal.bump()
         val settings = Settings(this)
         settings.pushNotifyCount = settings.pushNotifyCount + 1
@@ -384,20 +407,6 @@ class PushService : Service() {
         manager.notify(SERVICE_ID, notification)
     }
 
-    /** Reads the message text through Gmail (same account, no third party) and looks for a code. */
-    private suspend fun detectCode(mail: NewMail): String? {
-        val subject = mail.subject
-        val id = mail.gmailId
-        if (id.isNullOrBlank()) return OtpDetector.find(subject)
-        val body = runCatching {
-            val token = auth.gmailToken()
-            val detail = GmailMapper.toDetail(GmailApi.getMessage(token, id))
-            val text = detail.text ?: detail.html?.let { stripHtml(it) }
-            text.orEmpty().take(4000)
-        }.getOrDefault("")
-        return OtpDetector.find(subject + "\n" + body)
-    }
-
     private fun stripHtml(html: String): String =
         html.replace(Regex("<[^>]+>"), " ")
             .replace("&nbsp;", " ")
@@ -421,6 +430,7 @@ class PushService : Service() {
 
         /** Only a safety net now that IDLE carries the push: five minutes is plenty. */
         private const val POLL_INTERVAL_MS = 5 * 60 * 1000L
+        private const val BODY_CHARS = 500
 
         fun start(context: Context) {
             val intent = Intent(context, PushService::class.java).setAction(ACTION_START)

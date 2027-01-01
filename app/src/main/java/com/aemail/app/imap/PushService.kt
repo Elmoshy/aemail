@@ -189,7 +189,7 @@ class PushService : Service() {
                                     "EXISTS to last notification: " + (System.currentTimeMillis() - seenAt) + "ms"
                                 )
                                 // one more round trip fills in the text and the code for the whole burst
-                                val texts = runCatching { imap.fetchTexts(from, fresh) }.getOrDefault(emptyMap())
+                                val texts = runCatching { imap.fetchTexts(from, fresh.count) }.getOrDefault(emptyMap())
                                 for (mail in mails) {
                                     val sequence = mail.sequence ?: continue
                                     val raw = texts[sequence] ?: continue

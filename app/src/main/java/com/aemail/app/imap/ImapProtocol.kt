@@ -7,7 +7,8 @@ data class NewMail(
     val gmailId: String?,
     val from: String,
     val subject: String,
-    val uid: Long? = null
+    val uid: Long? = null,
+    val sequence: Int? = null
 )
 
 /** Pure IMAP response parsing, unit-testable on the JVM. */

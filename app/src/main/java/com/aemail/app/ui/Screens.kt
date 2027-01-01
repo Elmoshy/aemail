@@ -344,10 +344,8 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val listState = rememberLazyListState()
-    val dragScope = rememberCoroutineScope()
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             if (state.selectionMode) {
@@ -396,12 +394,6 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
             } else {
                 LargeTopAppBar(
                     title = { Text(stringResource(titleRes), style = MaterialTheme.typography.headlineMedium) },
-                    modifier = Modifier.pointerInput(Unit) {
-                        detectVerticalDragGestures { change, dragAmount ->
-                            change.consume()
-                            dragScope.launch { listState.scrollBy(-dragAmount) }
-                        }
-                    },
                     scrollBehavior = scrollBehavior,
                     actions = {
                         IconButton(onClick = { vm.refresh() }) {
@@ -476,7 +468,12 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
                         title = stringResource(emptyRes),
                         modifier = Modifier.align(Alignment.Center)
                     )
-                    else -> LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                    else -> LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    ) {
                         items(rows, key = { it.id }) { item ->
                             MailRow(
                                 item = item,

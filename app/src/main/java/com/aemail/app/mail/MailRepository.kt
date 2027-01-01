@@ -100,7 +100,8 @@ class MailRepository(
     }
 
     suspend fun inbox(pageToken: String? = null): Page = io {
-        retrying { withToken { token -> load("INBOX", pageToken, token) } }
+        // the label alone can leave a trashed copy behind: say it in the query too
+        retrying { withToken { token -> load("INBOX", pageToken, token, INBOX_QUERY) } }
     }
 
     suspend fun trashList(pageToken: String? = null): Page = io {
@@ -108,7 +109,7 @@ class MailRepository(
     }
 
     suspend fun sent(pageToken: String? = null): Page = io {
-        retrying { withToken { token -> load("SENT", pageToken, token) } }
+        retrying { withToken { token -> load("SENT", pageToken, token, SENT_QUERY) } }
     }
 
     suspend fun archiveList(pageToken: String? = null): Page = io {
@@ -132,8 +133,13 @@ class MailRepository(
         }
     }.filterNotNull()
 
-    private suspend fun load(label: String, pageToken: String?, token: String): Page {
-        val (ids, next) = GmailApi.listIds(token, label, pageToken, null)
+    private suspend fun load(
+        label: String,
+        pageToken: String?,
+        token: String,
+        query: String? = null
+    ): Page {
+        val (ids, next) = GmailApi.listIds(token, label, pageToken, query)
         val items = coroutineScope {
             ids.chunked(8).flatMap { chunk ->
                 chunk.map { id ->
@@ -231,5 +237,9 @@ class MailRepository(
     companion object {
         /** Everything that left the inbox and is not trashed or marked spam. */
         const val ARCHIVE_QUERY = "-in:inbox -in:trash -in:spam -in:sent"
+
+        /** An inbox message is one that is in the inbox and nowhere else. */
+        const val INBOX_QUERY = "-in:trash -in:spam"
+        const val SENT_QUERY = "-in:trash -in:spam"
     }
 }

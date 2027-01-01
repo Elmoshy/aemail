@@ -45,6 +45,7 @@ data class UiState(
     val selectionMode: Boolean = false,
     val selected: Set<String> = emptySet(),
     val loading: Boolean = false,
+    val busy: Boolean = false,
     val loadingMore: Boolean = false,
     val detail: MailDetail? = null,
     val detailLoading: Boolean = false,
@@ -552,20 +553,60 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun bulk(noticeId: Int?, removes: Boolean, action: suspend (String) -> Result<Unit>) {
-        val ids = _state.value.selected.toList()
+        val state = _state.value
+        val ids = state.selected.toList()
         if (ids.isEmpty()) return
+        val touched = currentRows(state).filter { it.id in ids }
         finishSelection()
+        // the screen answers the press immediately; the network is not in the way
+        if (removes) removeRows(ids.toSet()) else ids.forEach { setUnread(it, false) }
+        _state.update { it.copy(busy = true) }
         safeLaunch {
-            val done = HashSet<String>()
+            val failed = ArrayList<MailItem>()
             var failure: Throwable? = null
-            ids.forEach { id ->
-                action(id).onSuccess { done.add(id) }.onFailure { failure = it }
+            for (id in ids) {
+                val result = action(id)
+                if (result.isFailure) {
+                    failure = result.exceptionOrNull() ?: failure
+                    touched.firstOrNull { it.id == id }?.let { failed.add(it) }
+                }
             }
-            if (removes) removeRows(done) else done.forEach { setUnread(it, false) }
-            val problem = failure?.let { fail(it) }
-            _state.update { it.copy(notice = if (problem == null) noticeId?.let { res -> string(res) } else null) }
-            refresh()
-            if (problem != null) _state.update { it.copy(error = problem) }
+            if (failed.isNotEmpty()) {
+                restoreRows(failed)
+                if (!removes) failed.forEach { setUnread(it.id, it.unread) }
+            }
+            _state.update {
+                it.copy(
+                    busy = false,
+                    notice = if (failed.isEmpty()) noticeId?.let { res -> string(res) } else null,
+                    error = if (failed.isNotEmpty() && failure != null) fail(failure) else it.error
+                )
+            }
+        }
+    }
+
+    private fun currentRows(state: UiState): List<MailItem> = when (state.screen) {
+        Screen.SENT -> state.sent
+        Screen.TRASH -> state.trash
+        Screen.ARCHIVE -> state.archive
+        Screen.SPAM -> state.spam
+        else -> state.inbox
+    }
+
+    /** Puts rows the server refused back where they were, newest first. */
+    private fun restoreRows(items: List<MailItem>) {
+        if (items.isEmpty()) return
+        _state.update { state ->
+            val merged = { list: List<MailItem> ->
+                (items + list).distinctBy { row -> row.id }.sortedByDescending { row -> row.dateMs }
+            }
+            when (state.screen) {
+                Screen.SENT -> state.copy(sent = merged(state.sent))
+                Screen.TRASH -> state.copy(trash = merged(state.trash))
+                Screen.ARCHIVE -> state.copy(archive = merged(state.archive))
+                Screen.SPAM -> state.copy(spam = merged(state.spam))
+                else -> state.copy(inbox = merged(state.inbox))
+            }
         }
     }
 
@@ -680,61 +721,31 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun archiveCurrent() {
-        val id = _state.value.detail?.item?.id ?: return
+    fun archiveCurrent() = actOnCurrent("archive") { id -> repository.archive(id) }
+
+    /** Leaves the message screen at once, then tells the server. */
+    private fun actOnCurrent(label: String, action: suspend (String) -> Result<Unit>) {
+        val state = _state.value
+        val item = state.detail?.item ?: return
+        _state.update { it.copy(screen = it.listScreen, detail = null, busy = true) }
+        removeRows(setOf(item.id))
         safeLaunch {
-            repository.archive(id)
+            action(item.id)
                 .onSuccess {
-                    removeRows(setOf(id))
-                    _state.update { it.copy(screen = it.listScreen, detail = null, notice = string(R.string.archive)) }
-                    loadInbox()
+                    _state.update { it.copy(busy = false, notice = string(R.string.archive)) }
                 }
                 .onFailure { failure ->
-                    _state.update { it.copy(error = fail(failure, "archive")) }
+                    restoreRows(listOf(item))
+                    _state.update { it.copy(busy = false, error = fail(failure, label)) }
                 }
         }
     }
 
-    fun trashCurrent() {
-        val id = _state.value.detail?.item?.id ?: return
-        safeLaunch {
-            repository.trash(id)
-                .onSuccess {
-                    removeRows(setOf(id))
-                    _state.update { it.copy(screen = it.listScreen, detail = null, notice = string(R.string.delete)) }
-                    loadInbox()
-                }
-                .onFailure { failure ->
-                    _state.update { it.copy(error = fail(failure, "trash")) }
-                }
-        }
-    }
+    fun trashCurrent() = actOnCurrent("trash") { id -> repository.trash(id) }
 
-    fun restoreCurrent() {
-        val id = _state.value.detail?.item?.id ?: return
-        safeLaunch {
-            repository.restore(id)
-                .onSuccess {
-                    removeRows(setOf(id))
-                    _state.update { it.copy(screen = Screen.TRASH, detail = null, notice = string(R.string.restore)) }
-                    loadTrash()
-                }
-                .onFailure { failure -> _state.update { it.copy(error = fail(failure, "restore")) } }
-        }
-    }
+    fun restoreCurrent() = actOnCurrent("restore") { id -> repository.restore(id) }
 
-    fun deleteForeverCurrent() {
-        val id = _state.value.detail?.item?.id ?: return
-        safeLaunch {
-            repository.deleteForever(id)
-                .onSuccess {
-                    removeRows(setOf(id))
-                    _state.update { it.copy(screen = Screen.TRASH, detail = null, notice = string(R.string.delete)) }
-                    loadTrash()
-                }
-                .onFailure { failure -> _state.update { it.copy(error = fail(failure, "delete")) } }
-        }
-    }
+    fun deleteForeverCurrent() = actOnCurrent("delete") { id -> repository.deleteForever(id) }
 
     fun markUnreadCurrent() {
         val id = _state.value.detail?.item?.id ?: return

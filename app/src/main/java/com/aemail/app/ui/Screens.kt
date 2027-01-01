@@ -462,7 +462,8 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
             }
         }
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
+        Box(Modifier.padding(padding).fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
             ErrorCard(state.error, onRetry = { vm.retry() }, onDismiss = { vm.clearMessages() })
             PullToRefreshBox(
                 isRefreshing = state.loading,
@@ -512,6 +513,25 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
                     }
                 }
             }
+        }
+        if (state.busy) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shadowElevation = 6.dp
+                ) {
+                    Box(Modifier.padding(28.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(44.dp), strokeWidth = 4.dp)
+                    }
+                }
+            }
+        }
         }
     }
 }

@@ -13,7 +13,7 @@ object Rfc2047 {
 
         val parts = ArrayList<Pair<Boolean, String>>()
         var last = 0
-        for (match in PATTERN.findAll(value)) {
+        for (match in (PATTERN ?: return value).findAll(value)) {
             if (match.range.first > last) {
                 parts.add(false to value.substring(last, match.range.first))
             }

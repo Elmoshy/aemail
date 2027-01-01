@@ -26,7 +26,7 @@ class MailRepository(
 
     /** Message rows already fetched, so a refresh only pays for what is new. */
     private val items = object : LinkedHashMap<String, MailItem>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MailItem>): Boolean =
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MailItem>?): Boolean =
             size > 300
     }
 

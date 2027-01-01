@@ -37,7 +37,7 @@ object Rfc2047 {
     }
 
     private fun decodeWord(word: String): String {
-        val match = PATTERN.matchEntire(word) ?: return word
+        val match = (PATTERN ?: return word).matchEntire(word) ?: return word
         val charset = match.groupValues[1]
         val encoding = match.groupValues[2].uppercase()
         val data = match.groupValues[3]

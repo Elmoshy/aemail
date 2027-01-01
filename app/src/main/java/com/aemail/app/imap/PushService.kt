@@ -158,6 +158,8 @@ class PushService : Service() {
                 while (scope.isActive) {
                     val fresh = imap.idleForNewMail(count, IDLE_TIMEOUT_MS)
                     saveStats(settings, imap)
+                    // a finished IDLE window is a healthy session, not a failure
+                    if (settings.pushStatus != "connected") settings.pushStatus = "connected"
                     if (fresh != null && fresh != count) {
                         val grew = fresh > count
                         count = fresh
@@ -177,7 +179,7 @@ class PushService : Service() {
                 notifyProblem(getString(R.string.push_needs_permission))
                 delay(60000L)
             } catch (e: Exception) {
-                settings.pushStatus = "offline"
+                settings.pushStatus = "reconnecting"
                 settings.pushLastError = Logs.describe(e)
                 Logs.add("push", Logs.describe(e))
                 updateStatus(getString(R.string.push_offline))

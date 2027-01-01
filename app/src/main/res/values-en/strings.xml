@@ -95,6 +95,7 @@
     <string name="state_no_account">Needs sign-in</string>
     <string name="state_needs_permission">Needs mail permission</string>
     <string name="state_offline">Disconnected</string>
+    <string name="state_reconnecting">Reconnecting…</string>
     <string name="state_starting">Started</string>
     <string name="state_off">Off</string>
     <string name="state_fgs_failed">The system stopped the service</string>

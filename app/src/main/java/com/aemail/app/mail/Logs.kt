@@ -19,8 +19,15 @@ object Logs {
         if (file == null) file = File(context.filesDir, "aemail.log")
     }
 
+    private var lastMessage: String? = null
+    private var lastAt: Long = 0L
+
     @Synchronized
     fun add(tag: String, message: String) {
+        val now = System.currentTimeMillis()
+        if (message == lastMessage && now - lastAt < 2000L) return
+        lastMessage = message
+        lastAt = now
         val stamp = SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(Date())
         val line = "$stamp [$tag] $message"
         lines.addLast(line)

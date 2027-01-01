@@ -50,7 +50,7 @@ class MailRepository(
         synchronized(items) { items[id] }?.let { return it }
         val fetched = runCatching {
             GmailMapper.toItem(GmailApi.getMessage(token, id, "metadata"))
-        }.getOrNull() ?: return null
+        }.getOrNull()?.takeIf { it.id.isNotBlank() } ?: return null
         synchronized(items) { items[id] = fetched }
         return fetched
     }

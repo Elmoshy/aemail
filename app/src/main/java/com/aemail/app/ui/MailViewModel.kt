@@ -297,6 +297,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         "no_account" -> string(R.string.state_no_account)
         "needs_permission" -> string(R.string.state_needs_permission)
         "offline" -> string(R.string.state_offline)
+        "reconnecting" -> string(R.string.state_reconnecting)
         "starting" -> string(R.string.state_starting)
         "off" -> string(R.string.state_off)
         "fgs_failed" -> string(R.string.state_fgs_failed)

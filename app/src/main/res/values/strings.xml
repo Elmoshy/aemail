@@ -95,6 +95,7 @@
     <string name="state_no_account">محتاج تسجيل دخول</string>
     <string name="state_needs_permission">محتاج صلاحية قراءة الميل</string>
     <string name="state_offline">مفصول</string>
+    <string name="state_reconnecting">بيعيد الاتصال…</string>
     <string name="state_starting">بدأ</string>
     <string name="state_off">متوقف</string>
     <string name="state_fgs_failed">النظام قفل الخدمة</string>

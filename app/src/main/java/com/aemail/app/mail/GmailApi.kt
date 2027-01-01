@@ -55,7 +55,7 @@ object GmailApi {
         if (!query.isNullOrBlank()) {
             url.append("&q=").append(URLEncoder.encode(query, "UTF-8"))
         }
-        val json = JSONObject(request("GET", url.toString(), token, null))
+        val json = parse(request("GET", url.toString(), token, null))
         val array = json.optJSONArray("messages")
         val ids = ArrayList<String>()
         if (array != null) {
@@ -75,7 +75,7 @@ object GmailApi {
         if (!pageToken.isNullOrBlank()) {
             url.append("&pageToken=").append(URLEncoder.encode(pageToken, "UTF-8"))
         }
-        val json = JSONObject(request("GET", url.toString(), token, null))
+        val json = parse(request("GET", url.toString(), token, null))
         val array = json.optJSONArray("messages")
         val ids = ArrayList<String>()
         if (array != null) {
@@ -98,13 +98,13 @@ object GmailApi {
         } else {
             "?format=full"
         }
-        return JSONObject(request("GET", "$BASE/messages/$id$suffix", token, null))
+        return parse(request("GET", "$BASE/messages/$id$suffix", token, null))
     }
 
     fun send(token: String, raw: String, threadId: String?): String {
         val body = JSONObject().put("raw", raw)
         if (!threadId.isNullOrBlank()) body.put("threadId", threadId)
-        val response = JSONObject(request("POST", "$BASE/messages/send", token, body.toString()))
+        val response = parse(request("POST", "$BASE/messages/send", token, body.toString()))
         return response.optString("id")
     }
 
@@ -123,7 +123,21 @@ object GmailApi {
         request("POST", "$BASE/messages/$id/trash", token, "{}")
     }
 
+    /** Gmail can answer with an empty body; that is not JSON and must not throw. */
+    private fun parse(text: String): JSONObject =
+        if (text.isBlank()) JSONObject() else runCatching { JSONObject(text) }.getOrElse {
+            Logs.add("gmail", "unreadable JSON: " + it.message)
+            JSONObject()
+        }
+
     private fun request(method: String, url: String, token: String, body: String?): String {
+        val first = attempt(method, url, token, body)
+        if (first.isNotBlank() || method != "GET") return first
+        Logs.add("gmail", "empty body from " + url.substringBefore('?') + ", retrying once")
+        return attempt(method, url, token, body)
+    }
+
+    private fun attempt(method: String, url: String, token: String, body: String?): String {
         ApiStats.record()
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
@@ -141,7 +155,7 @@ object GmailApi {
             val stream: InputStream? = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.use { it.bufferedReader(Charsets.UTF_8).readText() }.orEmpty()
             if (code !in 200..299) throw HttpException(code, text)
-            return text
+            return text.trim()
         } finally {
             connection.disconnect()
         }

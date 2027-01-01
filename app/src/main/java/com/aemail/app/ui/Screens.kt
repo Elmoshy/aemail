@@ -8,6 +8,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,7 +68,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -120,6 +124,29 @@ fun AppRoot(vm: MailViewModel, onSignIn: () -> Unit) {
     }
 }
 
+/** The AE-envelope mark, drawn from the same geometry as the launcher icon. */
+object LogoPaths {
+    const val BODY = "M29.0,22 H79.0 A7.0,7.0 0 0 1 86,29.0 V81.0 A7.0,7.0 0 0 1 79.0,88 H29.0 A7.0,7.0 0 0 1 22,81.0 V29.0 A7.0,7.0 0 0 1 29.0,22 Z"
+    const val GLYPH = "M22.20,26.98 L54.98,42.80 L56.80,39.02 L24.02,23.20 Z M53.02,42.80 L85.80,26.98 L83.98,23.20 L51.20,39.02 Z M51.67,50.62 L37.71,81.39 L42.08,83.38 L56.04,52.61 Z M50.46,51.40 L50.46,82.60 L55.26,82.60 L55.26,51.40 Z M42.64,71.95 L54.81,71.95 L54.81,68.05 L42.64,68.05 Z M50.46,56.80 L68.37,56.80 L68.37,52.00 L50.46,52.00 Z M50.91,69.55 L65.64,69.55 L65.64,65.65 L50.91,65.65 Z M50.46,82.00 L68.37,82.00 L68.37,77.20 L50.46,77.20 Z"
+}
+
+@Composable
+private fun AeMark(
+    modifier: Modifier = Modifier,
+    envelopeColor: Color,
+    glyphColor: Color
+) {
+    val envelope = remember { PathParser().parsePathString(LogoPaths.BODY).toPath() }
+    val glyph = remember { PathParser().parsePathString(LogoPaths.GLYPH).toPath() }
+    Canvas(modifier = modifier) {
+        val factor = size.minDimension / 108f
+        withTransform({ scale(factor, factor, pivot = Offset.Zero) }) {
+            drawPath(envelope, color = envelopeColor)
+            drawPath(glyph, color = glyphColor)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SignInScreen(
@@ -142,11 +169,10 @@ private fun SignInScreen(
                 modifier = Modifier.size(104.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Email,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(52.dp)
+                    AeMark(
+                        modifier = Modifier.size(72.dp),
+                        envelopeColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        glyphColor = MaterialTheme.colorScheme.primaryContainer
                     )
                 }
             }

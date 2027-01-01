@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -541,11 +542,16 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
             }
         }
         if (state.busy) {
-            // One big spinner on the bare surface: no scrim, no card, no fill.
-            CircularProgressIndicator(
-                modifier = Modifier.align(Alignment.Center).size(64.dp),
-                strokeWidth = 5.dp
-            )
+            // One big spinner on the bare surface, in the upper third: no scrim, no card, no fill.
+            Box(
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.33f),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(64.dp),
+                    strokeWidth = 5.dp
+                )
+            }
         }
         }
     }

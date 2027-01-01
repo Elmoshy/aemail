@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.aemail.app.BuildConfig
 import com.aemail.app.R
+import com.aemail.app.mail.Logs
 import com.aemail.app.mail.MailDetail
 import com.aemail.app.mail.MailItem
 import com.aemail.app.settings.Settings
@@ -120,21 +121,69 @@ fun AppRoot(vm: MailViewModel, onSignIn: () -> Unit) {
     }
 
     if (!state.signedIn) {
-        SignInScreen(
-            signingIn = state.signingIn,
-            error = state.error,
-            needsMailScope = state.needsMailScope,
-            onSignIn = onSignIn
-        )
+        SafeContent {
+            SignInScreen(
+                signingIn = state.signingIn,
+                error = state.error,
+                needsMailScope = state.needsMailScope,
+                onSignIn = onSignIn
+            )
+        }
         return
     }
 
-    when (state.screen) {
-        Screen.DETAIL -> DetailScreen(state, vm, snackbar)
-        Screen.COMPOSE -> ComposeScreen(state, vm, snackbar)
-        Screen.SETTINGS -> SettingsScreen(state, vm)
-        Screen.LOGS -> LogsScreen(state, vm)
-        else -> ListScreen(state, vm, snackbar)
+    SafeContent {
+        when (state.screen) {
+            Screen.DETAIL -> DetailScreen(state, vm, snackbar)
+            Screen.COMPOSE -> ComposeScreen(state, vm, snackbar)
+            Screen.SETTINGS -> SettingsScreen(state, vm)
+            Screen.LOGS -> LogsScreen(state, vm)
+            else -> ListScreen(state, vm, snackbar)
+        }
+    }
+}
+
+/**
+ * Draws a screen and, if composing it fails, shows the failure on screen instead of
+ * closing the app. The message is what tells us what broke.
+ */
+@Composable
+private fun SafeContent(content: @Composable () -> Unit) {
+    try {
+        content()
+    } catch (failure: Throwable) {
+        Logs.add("ui", Logs.stack(failure))
+        CrashCard(failure)
+    }
+}
+
+@Composable
+private fun CrashCard(failure: Throwable) {
+    val clipboard = LocalClipboardManager.current
+    val detail = Logs.describe(failure) + "\n\n" + Logs.stack(failure).take(1200)
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.error_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(12.dp))
+            TextButton(onClick = { clipboard.setText(AnnotatedString(detail)) }) {
+                Text(stringResource(R.string.copy_details))
+            }
+        }
     }
 }
 
@@ -215,11 +264,10 @@ private fun SignInScreen(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "G",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp,
-                        color = BrandColors.googleBlue
+                    Image(
+                        painter = painterResource(R.drawable.ic_google_g),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(

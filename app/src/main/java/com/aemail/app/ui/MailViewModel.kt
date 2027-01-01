@@ -131,6 +131,15 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onSignInResult(email: String?) {
+        try {
+            handleSignInResult(email)
+        } catch (failure: Throwable) {
+            Logs.add("auth", "sign-in result failed: " + Logs.stack(failure))
+            _state.update { it.copy(signingIn = false, error = Logs.describe(failure)) }
+        }
+    }
+
+    private fun handleSignInResult(email: String?) {
         settings.accountEmail = email
         repository.invalidateToken()
         val scoped = auth.account() != null

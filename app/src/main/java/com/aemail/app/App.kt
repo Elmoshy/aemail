@@ -3,6 +3,9 @@ package com.aemail.app
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.core.app.NotificationCompat
 import com.aemail.app.mail.Logs
 
 class App : Application() {
@@ -13,7 +16,32 @@ class App : Application() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             Logs.add("crash", Logs.stack(error))
+            reportCrash(error)
             previous?.uncaughtException(thread, error)
+        }
+    }
+
+    private fun reportCrash(error: Throwable) {
+        runCatching {
+            val manager = getSystemService(NotificationManager::class.java) ?: return
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_CRASH, "Crash", NotificationManager.IMPORTANCE_HIGH)
+            )
+            val intent = Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val pending = PendingIntent.getActivity(
+                this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val detail = Logs.describe(error)
+            val notification = NotificationCompat.Builder(this, CHANNEL_CRASH)
+                .setSmallIcon(R.drawable.ic_stat_mail)
+                .setContentTitle(getString(R.string.crash_notification))
+                .setContentText(detail.take(200))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(detail.take(900)))
+                .setAutoCancel(true)
+                .setContentIntent(pending)
+                .build()
+            manager.notify(CRASH_ID, notification)
         }
     }
 
@@ -58,5 +86,7 @@ class App : Application() {
 
         const val CHANNEL_MAIL = "mail"
         const val CHANNEL_SERVICE = "service"
+        const val CHANNEL_CRASH = "crash"
+        private const val CRASH_ID = 4242
     }
 }

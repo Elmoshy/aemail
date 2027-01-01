@@ -25,6 +25,7 @@ import com.aemail.app.mail.GmailMapper
 import com.aemail.app.mail.MailSignal
 import com.aemail.app.mail.OtpDetector
 import com.aemail.app.settings.Settings
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,7 +41,15 @@ import kotlinx.coroutines.launch
  */
 class PushService : Service() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val failureHandler = CoroutineExceptionHandler { _, error ->
+        Logs.add("push", "uncaught: " + Logs.stack(error))
+        runCatching {
+            Settings(this).pushStatus = "offline"
+            Settings(this).pushLastError = Logs.describe(error)
+        }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + failureHandler)
     private var loop: Job? = null
 
     @Volatile

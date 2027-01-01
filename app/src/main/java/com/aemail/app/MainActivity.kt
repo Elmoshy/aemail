@@ -49,6 +49,8 @@ class MainActivity : ComponentActivity() {
                     vm.onSignInResult(account.email)
                 } catch (e: ApiException) {
                     vm.onSignInFailed(e.localizedMessage)
+                } catch (e: Throwable) {
+                    vm.onSignInFailed(com.aemail.app.mail.Logs.describe(e))
                 }
             }
 

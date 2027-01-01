@@ -123,6 +123,8 @@
     <string name="version">Version</string>
     <string name="error_generic">Something went wrong</string>
     <string name="error_title">Error details</string>
+    <string name="crash_title">The app crashed last time. This is the error:</string>
+    <string name="crash_continue">Try again</string>
     <string name="crash_notification">Something went wrong in Æ Mail — details here</string>
     <string name="error_401">Token rejected (401) — sign in again</string>
     <string name="error_403">Google refused access (403) — scope or account unavailable</string>

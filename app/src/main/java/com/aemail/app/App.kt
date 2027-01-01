@@ -2,6 +2,8 @@ package com.aemail.app
 
 import android.app.Application
 import android.app.NotificationChannel
+import android.content.Context
+import android.os.Build
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
@@ -16,6 +18,7 @@ class App : Application() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             Logs.add("crash", Logs.stack(error))
+            runCatching { com.aemail.app.settings.Settings(this).lastCrash = Logs.stack(error) }
             reportCrash(error)
             previous?.uncaughtException(thread, error)
         }
@@ -23,10 +26,12 @@ class App : Application() {
 
     private fun reportCrash(error: Throwable) {
         runCatching {
-            val manager = getSystemService(NotificationManager::class.java) ?: return
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_CRASH, "Crash", NotificationManager.IMPORTANCE_HIGH)
-            )
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    NotificationChannel(CHANNEL_CRASH, "Crash", NotificationManager.IMPORTANCE_HIGH)
+                )
+            }
             val intent = Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             val pending = PendingIntent.getActivity(
@@ -54,7 +59,8 @@ class App : Application() {
     }
 
     private fun createChannels() {
-        val manager = LocaleUtil.wrap(this).getSystemService(NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = LocaleUtil.wrap(this).getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         val text = LocaleUtil.wrap(this)
 
         val mail = NotificationChannel(

@@ -14,7 +14,7 @@ class OtpCopyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
         if (context == null || intent == null) return
         val code = intent.getStringExtra(EXTRA_CODE) ?: return
-        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         clipboard.setPrimaryClip(ClipData.newPlainText("code", code))
         Toast.makeText(context, context.getString(R.string.code_copied, code), Toast.LENGTH_SHORT).show()
     }

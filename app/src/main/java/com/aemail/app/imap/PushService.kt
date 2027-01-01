@@ -221,8 +221,8 @@ class PushService : Service() {
 
     private fun startAsForeground(text: String) {
         val notification = serviceNotification(text)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(SERVICE_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(SERVICE_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
             startForeground(SERVICE_ID, notification)
         }
@@ -254,12 +254,12 @@ class PushService : Service() {
     }
 
     private fun updateStatus(text: String) {
-        val manager = getSystemService(NotificationManager::class.java) ?: return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (canNotify()) manager.notify(SERVICE_ID, serviceNotification(text))
     }
 
     private suspend fun notifyMail(mail: NewMail) {
-        val manager = getSystemService(NotificationManager::class.java) ?: return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (!canNotify()) return
 
         val code = runCatching { detectCode(mail) }.getOrNull()
@@ -317,7 +317,7 @@ class PushService : Service() {
     }
 
     private fun notifyProblem(text: String) {
-        val manager = getSystemService(NotificationManager::class.java) ?: return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (!canNotify()) return
         val notification = NotificationCompat.Builder(this, App.CHANNEL_SERVICE)
             .setSmallIcon(R.drawable.ic_stat_mail)

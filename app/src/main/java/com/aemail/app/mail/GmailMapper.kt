@@ -1,7 +1,6 @@
 package com.aemail.app.mail
 
 import org.json.JSONObject
-import java.util.Base64
 
 object GmailMapper {
 
@@ -101,7 +100,7 @@ object GmailMapper {
     }
 
     private fun decode(data: String): String = runCatching {
-        String(Base64.getUrlDecoder().decode(data), Charsets.UTF_8)
+        String(Base64Codec.decode(data), Charsets.UTF_8)
     }.getOrDefault("")
 
     fun displayName(from: String): String {

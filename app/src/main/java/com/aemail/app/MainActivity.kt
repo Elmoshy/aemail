@@ -20,6 +20,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
 import com.aemail.app.ui.AEMailTheme
 import com.aemail.app.ui.AppRoot
+import com.aemail.app.ui.CrashReportScreen
 import com.aemail.app.settings.Settings
 import com.aemail.app.ui.MailViewModel
 
@@ -36,6 +37,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleIntent(intent)
+
+        val lastCrash = Settings(this).lastCrash
+        if (!lastCrash.isNullOrBlank()) {
+            setContent {
+                AEMailTheme(mode = Settings(this).themeMode) {
+                    CrashReportScreen(lastCrash) {
+                        Settings(this).lastCrash = null
+                        recreate()
+                    }
+                }
+            }
+            return
+        }
 
         setContent {
             val state by vm.state.collectAsState()

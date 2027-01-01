@@ -29,7 +29,7 @@ class PushWatchdogReceiver : BroadcastReceiver() {
         private const val INTERVAL_MS = 15 * 60 * 1000L
 
         fun schedule(context: Context) {
-            val manager = context.getSystemService(AlarmManager::class.java) ?: return
+            val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val intent = Intent(context, PushWatchdogReceiver::class.java).setAction(ACTION)
             val pending = PendingIntent.getBroadcast(
                 context, 42, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

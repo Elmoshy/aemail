@@ -1,7 +1,7 @@
 package com.aemail.app.imap
 
+import com.aemail.app.mail.Base64Codec
 import com.aemail.app.mail.Rfc2047
-import java.util.Base64
 
 data class NewMail(
     val gmailId: String?,
@@ -15,7 +15,7 @@ object ImapProtocol {
 
     fun xoauth2(user: String, token: String): String {
         val raw = "user=" + user + "\u0001auth=Bearer " + token + "\u0001\u0001"
-        return Base64.getEncoder().encodeToString(raw.toByteArray(Charsets.UTF_8))
+        return Base64Codec.encode(raw.toByteArray(Charsets.UTF_8))
     }
 
     fun existsCount(line: String): Int? {

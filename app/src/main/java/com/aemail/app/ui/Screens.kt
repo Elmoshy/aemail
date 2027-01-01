@@ -121,46 +121,31 @@ fun AppRoot(vm: MailViewModel, onSignIn: () -> Unit) {
     }
 
     if (!state.signedIn) {
-        SafeContent {
-            SignInScreen(
-                signingIn = state.signingIn,
-                error = state.error,
-                needsMailScope = state.needsMailScope,
-                onSignIn = onSignIn
-            )
-        }
+        SignInScreen(
+            signingIn = state.signingIn,
+            error = state.error,
+            needsMailScope = state.needsMailScope,
+            onSignIn = onSignIn
+        )
         return
     }
 
-    SafeContent {
-        when (state.screen) {
-            Screen.DETAIL -> DetailScreen(state, vm, snackbar)
-            Screen.COMPOSE -> ComposeScreen(state, vm, snackbar)
-            Screen.SETTINGS -> SettingsScreen(state, vm)
-            Screen.LOGS -> LogsScreen(state, vm)
-            else -> ListScreen(state, vm, snackbar)
-        }
+    when (state.screen) {
+        Screen.DETAIL -> DetailScreen(state, vm, snackbar)
+        Screen.COMPOSE -> ComposeScreen(state, vm, snackbar)
+        Screen.SETTINGS -> SettingsScreen(state, vm)
+        Screen.LOGS -> LogsScreen(state, vm)
+        else -> ListScreen(state, vm, snackbar)
     }
 }
 
 /**
- * Draws a screen and, if composing it fails, shows the failure on screen instead of
- * closing the app. The message is what tells us what broke.
+ * Shown on the next start after a crash: the failure text itself, so the reason can
+ * be read and copied off the phone instead of guessed.
  */
 @Composable
-private fun SafeContent(content: @Composable () -> Unit) {
-    try {
-        content()
-    } catch (failure: Throwable) {
-        Logs.add("ui", Logs.stack(failure))
-        CrashCard(failure)
-    }
-}
-
-@Composable
-private fun CrashCard(failure: Throwable) {
+fun CrashReportScreen(detail: String, onDismiss: () -> Unit) {
     val clipboard = LocalClipboardManager.current
-    val detail = Logs.describe(failure) + "\n\n" + Logs.stack(failure).take(1200)
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier
@@ -169,19 +154,24 @@ private fun CrashCard(failure: Throwable) {
                 .padding(20.dp)
         ) {
             Text(
-                text = stringResource(R.string.error_title),
+                text = stringResource(R.string.crash_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.error
             )
             Spacer(Modifier.height(12.dp))
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(12.dp))
-            TextButton(onClick = { clipboard.setText(AnnotatedString(detail)) }) {
-                Text(stringResource(R.string.copy_details))
+            SelectionContainer {
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { clipboard.setText(AnnotatedString(detail)) }) {
+                    Text(stringResource(R.string.copy_details))
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.crash_continue)) }
             }
         }
     }

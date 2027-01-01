@@ -2,7 +2,6 @@ package com.aemail.app.mail
 
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
-import java.util.Base64
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -54,7 +53,7 @@ object Mime {
 
     /** Gmail wants URL-safe base64 without padding. */
     fun toRawParameter(mime: String): String =
-        Base64.getUrlEncoder().withoutPadding().encodeToString(mime.toByteArray(Charsets.UTF_8))
+        Base64Codec.encodeUrl(mime.toByteArray(Charsets.UTF_8))
 
     fun formatDate(epochMs: Long): String {
         val fmt = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US)
@@ -108,10 +107,10 @@ object Mime {
     }
 
     private fun encodedWord(value: String): String =
-        "=?UTF-8?B?" + Base64.getEncoder().encodeToString(value.toByteArray(Charsets.UTF_8)) + "?="
+        "=?UTF-8?B?" + Base64Codec.encode(value.toByteArray(Charsets.UTF_8)) + "?="
 
     fun wrapBase64(bytes: ByteArray): String {
-        val encoded = Base64.getEncoder().encodeToString(bytes)
+        val encoded = Base64Codec.encode(bytes)
         if (encoded.length <= 76) return encoded
         val sb = StringBuilder()
         var index = 0

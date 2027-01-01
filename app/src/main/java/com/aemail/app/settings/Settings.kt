@@ -92,6 +92,12 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(KEY_PUSH_MIN_NOTIF, false)
         set(value) = prefs.edit().putBoolean(KEY_PUSH_MIN_NOTIF, value).apply()
 
+    var lastCrash: String?
+        get() = prefs.getString(KEY_LAST_CRASH, null)
+        set(value) {
+            prefs.edit().putString(KEY_LAST_CRASH, value).commit()
+        }
+
     fun clearAccount() {
         prefs.edit().remove(KEY_EMAIL).apply()
     }
@@ -118,6 +124,7 @@ class Settings(context: Context) {
         private const val KEY_PUSH = "push_enabled"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_LANGUAGE = "language_mode"
+        private const val KEY_LAST_CRASH = "last_crash"
         private const val KEY_SCOPE_PROMPTED = "imap_scope_prompted"
         private const val KEY_PUSH_STATUS = "push_status"
         private const val KEY_PUSH_CONNECT_AT = "push_connect_at"

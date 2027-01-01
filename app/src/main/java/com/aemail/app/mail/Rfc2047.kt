@@ -1,6 +1,5 @@
 package com.aemail.app.mail
 
-import java.util.Base64
 
 /** Decodes RFC 2047 encoded words ("=?UTF-8?B?...?=") found in headers. */
 object Rfc2047 {
@@ -42,7 +41,7 @@ object Rfc2047 {
         val data = match.groupValues[3]
         return runCatching {
             val bytes = if (encoding == "B") {
-                Base64.getDecoder().decode(data)
+                Base64Codec.decode(data)
             } else {
                 decodeQuotedPrintable(data)
             }

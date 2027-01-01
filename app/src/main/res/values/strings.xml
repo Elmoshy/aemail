@@ -12,6 +12,9 @@
     <string name="sign_in_button">الدخول بجوجل</string>
     <string name="sign_in_note">التطبيق بيقرأ ويبعت من حسابك انت بس. مفيش بيانات بتعدّي على أي سيرفر تاني.</string>
     <string name="sign_in_failed">فشل تسجيل الدخول</string>
+    <string name="scope_needed_title">محتاج صلاحية قراءة الميل</string>
+    <string name="scope_needed_body">عشان التطبيق يقرأ صندوقك ويشغّل البوش، لازم توافق على قراءة البريد كامل لحسابك. دوس تحت للموافقة.</string>
+    <string name="scope_needed_button">الموافقة على الصلاحية</string>
 
     <string name="inbox">الصندوق</string>
     <string name="sent">المرسل</string>

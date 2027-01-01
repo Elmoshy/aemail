@@ -18,20 +18,31 @@ class AuthException(message: String, val consent: Intent? = null) : Exception(me
 class GoogleAuthManager(private val context: Context) {
 
     private val gmailScope = Scope(SCOPE_GMAIL_MODIFY)
+    private val mailScope = Scope(SCOPE_MAIL_FULL)
 
     private val options: GoogleSignInOptions = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
         .requestEmail()
-        .requestScopes(gmailScope)
+        .requestScopes(gmailScope, mailScope)
         .build()
 
     private val client: GoogleSignInClient = GoogleSignIn.getClient(context, options)
 
     fun signInIntent(): Intent = client.signInIntent
 
+    fun rawAccount(): GoogleSignInAccount? = GoogleSignIn.getLastSignedInAccount(context)
+
     fun account(): GoogleSignInAccount? {
-        val acc = GoogleSignIn.getLastSignedInAccount(context) ?: return null
-        return if (GoogleSignIn.hasPermissions(acc, gmailScope)) acc else null
+        val acc = rawAccount() ?: return null
+        return if (GoogleSignIn.hasPermissions(acc, gmailScope, mailScope)) acc else null
     }
+
+    fun hasMailScope(): Boolean {
+        val acc = rawAccount() ?: return false
+        return GoogleSignIn.hasPermissions(acc, mailScope)
+    }
+
+    /** Signed in before, but the full-mail scope the IMAP push needs was never granted. */
+    fun needsMailScope(): Boolean = rawAccount() != null && !hasMailScope()
 
     fun email(): String? = account()?.email
 

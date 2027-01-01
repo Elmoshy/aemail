@@ -96,7 +96,12 @@ fun AppRoot(vm: MailViewModel, onSignIn: () -> Unit) {
     BackHandler(enabled = state.screen != Screen.INBOX && state.screen != Screen.SENT) { vm.back() }
 
     if (!state.signedIn) {
-        SignInScreen(signingIn = state.signingIn, error = state.error, onSignIn = onSignIn)
+        SignInScreen(
+            signingIn = state.signingIn,
+            error = state.error,
+            needsMailScope = state.needsMailScope,
+            onSignIn = onSignIn
+        )
         return
     }
 
@@ -110,7 +115,12 @@ fun AppRoot(vm: MailViewModel, onSignIn: () -> Unit) {
 }
 
 @Composable
-private fun SignInScreen(signingIn: Boolean, error: String?, onSignIn: () -> Unit) {
+private fun SignInScreen(
+    signingIn: Boolean,
+    error: String?,
+    needsMailScope: Boolean,
+    onSignIn: () -> Unit
+) {
     Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -120,18 +130,40 @@ private fun SignInScreen(signingIn: Boolean, error: String?, onSignIn: () -> Uni
                 color = MaterialTheme.colorScheme.primary
             )
             Spacer(Modifier.height(10.dp))
-            Text(
-                text = stringResource(R.string.sign_in_sub),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (needsMailScope) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.scope_needed_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.scope_needed_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.sign_in_sub),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Spacer(Modifier.height(28.dp))
             Button(
                 onClick = onSignIn,
                 enabled = !signingIn,
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
-                Text(stringResource(R.string.sign_in_button), fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = stringResource(
+                        if (needsMailScope) R.string.scope_needed_button else R.string.sign_in_button
+                    ),
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             Spacer(Modifier.height(18.dp))
             Text(

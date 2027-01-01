@@ -45,6 +45,7 @@ data class UiState(
     val error: String? = null,
     val notice: String? = null,
     val consent: Intent? = null,
+    val needsMailScope: Boolean = false,
     val pushEnabled: Boolean = true,
     val themeMode: Int = 0,
     val logText: String = ""
@@ -61,8 +62,9 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _state = MutableStateFlow(
         UiState(
-            signedIn = auth.email() != null,
-            email = auth.email(),
+            signedIn = auth.account() != null,
+            email = auth.rawAccount()?.email,
+            needsMailScope = auth.needsMailScope(),
             pushEnabled = settings.pushEnabled,
             themeMode = settings.themeMode
         )
@@ -70,7 +72,11 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
-        Logs.add("app", "start, signedIn=" + _state.value.signedIn + ", account=" + _state.value.email)
+        Logs.add(
+            "app",
+            "start, signedIn=" + _state.value.signedIn + ", needsMailScope=" + _state.value.needsMailScope +
+                ", account=" + _state.value.email
+        )
         if (_state.value.signedIn) {
             loadInbox()
             if (settings.pushEnabled) PushService.start(application)
@@ -105,8 +111,20 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     fun onSignInResult(email: String?) {
         settings.accountEmail = email
         repository.invalidateToken()
+        val scoped = auth.account() != null
         _state.update {
-            it.copy(signedIn = true, email = email, signingIn = false, error = null, screen = Screen.INBOX)
+            it.copy(
+                signedIn = scoped,
+                email = email,
+                signingIn = false,
+                error = null,
+                screen = Screen.INBOX,
+                needsMailScope = !scoped
+            )
+        }
+        if (!scoped) {
+            Logs.add("auth", "signed in but the full-mail scope was not granted")
+            return
         }
         Logs.add("auth", "signed in as " + email)
         loadInbox()

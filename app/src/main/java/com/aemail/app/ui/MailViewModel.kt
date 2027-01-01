@@ -119,7 +119,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
             } catch (failure: Throwable) {
                 Logs.add("vm", Logs.stack(failure))
                 _state.update {
-                    it.copy(loading = false, loadingMore = false, error = Logs.describe(failure))
+                    it.copy(loading = false, loadingMore = false, busy = false, error = Logs.describe(failure))
                 }
             }
         }
@@ -574,6 +574,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
             if (failed.isNotEmpty()) {
                 restoreRows(failed)
                 if (!removes) failed.forEach { setUnread(it.id, it.unread) }
+                refresh()
             }
             _state.update {
                 it.copy(

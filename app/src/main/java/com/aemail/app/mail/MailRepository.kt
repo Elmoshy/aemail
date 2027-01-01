@@ -148,6 +148,18 @@ class MailRepository(
         withToken { token -> GmailMapper.toDetail(GmailApi.getMessage(token, id)) }
     }
 
+    /** Every change says in the log what the server answered, and drops the cached row. */
+    private suspend fun logged(label: String, id: String, block: suspend () -> Unit): Result<Unit> {
+        val result = runCatching { block() }
+        result.onSuccess {
+            forget(id)
+            Logs.add("gmail", label + " " + id + " -> ok")
+        }.onFailure {
+            Logs.add("gmail", label + " " + id + " -> " + Logs.describe(it))
+        }
+        return result
+    }
+
     suspend fun markRead(id: String, read: Boolean): Result<Unit> = runCatching {
         forget(id)
         io {
@@ -169,23 +181,23 @@ class MailRepository(
         synchronized(items) { items.remove(id) }
     }
 
-    suspend fun archive(id: String): Result<Unit> = runCatching {
+    suspend fun archive(id: String): Result<Unit> = logged("archive", id) {
         io { withToken { token -> GmailApi.modify(token, id, emptyList(), listOf("INBOX")) } }
     }
 
-    suspend fun spam(id: String): Result<Unit> = runCatching {
+    suspend fun spam(id: String): Result<Unit> = logged("spam", id) {
         io { withToken { token -> GmailApi.modify(token, id, listOf("SPAM"), listOf("INBOX")) } }
     }
 
-    suspend fun trash(id: String): Result<Unit> = runCatching {
+    suspend fun trash(id: String): Result<Unit> = logged("trash", id) {
         io { withToken { token -> GmailApi.trash(token, id) } }
     }
 
-    suspend fun restore(id: String): Result<Unit> = runCatching {
+    suspend fun restore(id: String): Result<Unit> = logged("restore", id) {
         io { withToken { token -> GmailApi.modify(token, id, listOf("INBOX"), listOf("TRASH")) } }
     }
 
-    suspend fun deleteForever(id: String): Result<Unit> = runCatching {
+    suspend fun deleteForever(id: String): Result<Unit> = logged("delete", id) {
         io { GmailApi.deleteForever(auth.imapToken(), id) }
     }
 

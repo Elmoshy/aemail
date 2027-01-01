@@ -14,6 +14,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.aemail.app.App
+import com.aemail.app.LocaleUtil
 import com.aemail.app.MainActivity
 import com.aemail.app.R
 import com.aemail.app.auth.AuthException
@@ -21,6 +22,7 @@ import com.aemail.app.auth.GoogleAuthManager
 import com.aemail.app.mail.GmailApi
 import com.aemail.app.mail.Logs
 import com.aemail.app.mail.GmailMapper
+import com.aemail.app.mail.MailSignal
 import com.aemail.app.mail.OtpDetector
 import com.aemail.app.settings.Settings
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +45,10 @@ class PushService : Service() {
 
     @Volatile
     private var client: ImapClient? = null
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(LocaleUtil.wrap(base))
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -119,9 +125,10 @@ class PushService : Service() {
                 settings.pushStatus = "connecting"
                 updateStatus(getString(R.string.push_connecting))
                 imap.connect()
-                Logs.add("push", "connected to imap.gmail.com")
+                Logs.add("push", "tcp+tls ok to imap.gmail.com:993")
+                settings.pushLastError = null
                 imap.login()
-                Logs.add("push", "imap auth ok")
+                Logs.add("push", "AUTHENTICATE XOAUTH2 accepted")
                 val box = imap.selectInbox()
                 var count = box.exists
                 backoff = 2000L
@@ -140,10 +147,15 @@ class PushService : Service() {
                 if (box.uidNext > 0L) settings.pushLastUid = box.uidNext - 1
                 while (scope.isActive) {
                     val fresh = imap.idleForNewMail(count, IDLE_TIMEOUT_MS)
-                    if (fresh != null) {
+                    saveStats(settings, imap)
+                    if (fresh != null && fresh != count) {
+                        val grew = fresh > count
                         count = fresh
-                        val mail = runCatching { imap.fetchNewest(fresh) }.getOrNull()
-                        if (mail != null) notifyMail(mail)
+                        Logs.add("push", "idle saw EXISTS " + fresh)
+                        if (grew) {
+                            val mail = runCatching { imap.fetchNewest(fresh) }.getOrNull()
+                            if (mail != null) notifyMail(mail)
+                        }
                     }
                 }
                 imap.close()
@@ -162,10 +174,19 @@ class PushService : Service() {
                 delay(backoff)
                 backoff = (backoff * 2).coerceAtMost(60000L)
             } finally {
+                client?.let { saveStats(settings, it) }
                 runCatching { client?.close() }
                 client = null
             }
         }
+    }
+
+    private fun saveStats(settings: Settings, imap: ImapClient) {
+        settings.pushIdleStarts = imap.idleStarts
+        settings.pushExistsEvents = imap.existsEvents
+        settings.pushLastExistsAt = imap.lastExistsAt
+        settings.pushLastIdleAt = imap.lastIdleAt
+        settings.pushTranscript = imap.transcriptTail(40)
     }
 
     /** Safety net: once a minute check the newest unread through Gmail itself. */
@@ -177,6 +198,8 @@ class PushService : Service() {
             runCatching {
                 val token = auth.gmailToken()
                 val (ids, _) = GmailApi.listIds(token, "INBOX", null, "is:unread")
+                settings.pushLastPollAt = System.currentTimeMillis()
+                settings.pushPollUnread = ids.size
                 val newest = ids.firstOrNull() ?: return@runCatching
                 if (newest == settings.pushLastMessageId) return@runCatching
                 val item = GmailMapper.toItem(GmailApi.getMessage(token, newest))
@@ -273,7 +296,9 @@ class PushService : Service() {
         }
 
         manager.notify(key, builder.build())
+        MailSignal.bump()
         val settings = Settings(this)
+        settings.pushNotifyCount = settings.pushNotifyCount + 1
         settings.pushLastNotifyAt = System.currentTimeMillis()
         settings.pushLastNotifyText = title + " — " + subject
         mail.gmailId?.let { settings.pushLastMessageId = it }
@@ -329,7 +354,7 @@ class PushService : Service() {
         const val ACTION_START = "com.aemail.app.push.START"
         const val ACTION_STOP = "com.aemail.app.push.STOP"
         private const val SERVICE_ID = 1001
-        private const val IDLE_TIMEOUT_MS = 4 * 60 * 1000
+        private const val IDLE_TIMEOUT_MS = 25 * 60 * 1000
 
         fun start(context: Context) {
             val intent = Intent(context, PushService::class.java).setAction(ACTION_START)

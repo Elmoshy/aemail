@@ -1,10 +1,14 @@
 package com.aemail.app.imap
 
+import com.aemail.app.mail.Logs
 import java.io.BufferedInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
@@ -14,7 +18,11 @@ data class MailboxInfo(val exists: Int, val uidNext: Long)
 
 /**
  * Minimal IMAP client: SSL, XOAUTH2, SELECT INBOX, IDLE and a header fetch.
- * Only what a push notification needs, so the app stays small.
+ *
+ * One background reader thread owns the socket, so no server line is ever lost
+ * between commands and a blocking read can never kill an IDLE wait. Every line
+ * that crosses the socket is kept in a short transcript the diagnostics screen
+ * can show.
  */
 class ImapClient(
     private val user: String,
@@ -23,23 +31,39 @@ class ImapClient(
     private val port: Int = 993
 ) : AutoCloseable {
 
+    private class Entry(val text: String, val literal: String? = null)
+
+    private val queue = LinkedBlockingQueue<Entry>()
+    private val transcript = ArrayDeque<String>()
+
     private var socket: SSLSocket? = null
-    private var input: BufferedInputStream? = null
+    private var input: InputStream? = null
     private var output: OutputStream? = null
     private var tagCounter = 0
 
+    @Volatile
+    private var closed = false
+
+    @Volatile var idleStarts = 0; private set
+    @Volatile var existsEvents = 0; private set
+    @Volatile var lastExistsAt = 0L; private set
+    @Volatile var lastIdleAt = 0L; private set
+    @Volatile var serverLines = 0; private set
+
     fun connect() {
-        val plain = SSLSocketFactory.getDefault().createSocket()
-        val ssl = plain as? SSLSocket ?: throw ImapException("TLS socket unavailable")
+        val factory = SSLSocketFactory.getDefault()
+        val ssl = factory.createSocket() as? SSLSocket ?: throw ImapException("TLS socket unavailable")
         ssl.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
-        ssl.soTimeout = CONNECT_TIMEOUT_MS
+        ssl.soTimeout = 0 // reads block; the reader thread owns them
         ssl.startHandshake()
         runCatching { ssl.keepAlive = true }
         socket = ssl
         input = BufferedInputStream(ssl.inputStream)
         output = ssl.outputStream
-        val greeting = readLine()
+        startReader()
+        val greeting = nextLine(CONNECT_TIMEOUT_MS.toLong())
         if (!greeting.startsWith("* OK") && !greeting.startsWith("* PREAUTH")) {
+            Logs.add("imap", "greeting rejected: " + greeting.take(160))
             throw ImapException(greeting)
         }
     }
@@ -47,7 +71,12 @@ class ImapClient(
     fun login() {
         val tag = nextTag()
         send("$tag AUTHENTICATE XOAUTH2 ${ImapProtocol.xoauth2(user, token)}")
-        readBlock(tag)
+        try {
+            readBlock(tag)
+        } catch (e: ImapException) {
+            Logs.add("imap", "AUTHENTICATE XOAUTH2 rejected: " + (e.message ?: ""))
+            throw ImapException("AUTH rejected: " + (e.message ?: ""))
+        }
     }
 
     fun selectInbox(): MailboxInfo {
@@ -61,46 +90,55 @@ class ImapClient(
     }
 
     /**
-     * Sends IDLE and blocks until the mailbox holds more than [baseline] messages,
-     * the idle timeout passes, or the connection fails. Returns the new count.
+     * Sends IDLE and waits until the mailbox count differs from [baseline], the
+     * idle window closes, or the connection fails. Returns the new count.
      */
     fun idleForNewMail(baseline: Int, timeoutMs: Int): Int? {
+        idleStarts++
+        lastIdleAt = System.currentTimeMillis()
         val tag = nextTag()
         send("$tag IDLE")
-        var result: Int? = null
         try {
-            var waiting = true
-            while (waiting) {
-                val line = readLine()
-                if (line.startsWith("+")) {
-                    waiting = false
-                } else if (ImapProtocol.isTagged(line, tag, "NO") || ImapProtocol.isTagged(line, tag, "BAD")) {
-                    throw ImapException(line)
+            // Gmail answers "+ idling" before it accepts the DONE command.
+            val startDeadline = System.currentTimeMillis() + IDLE_START_TIMEOUT_MS
+            while (true) {
+                val entry = nextEntry(startDeadline)
+                if (entry.text.startsWith("+")) break
+                if (ImapProtocol.isTagged(entry.text, tag, "NO") || ImapProtocol.isTagged(entry.text, tag, "BAD")) {
+                    throw ImapException(entry.text)
                 }
             }
-            socket?.let { it.soTimeout = timeoutMs }
-            while (result == null) {
-                val line = readLine()
-                if (line.startsWith("* BYE")) throw ImapException(line)
-                val count = ImapProtocol.existsCount(line)
-                if (count != null && count > baseline) result = count
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (true) {
+                val entry = nextEntry(deadline)
+                if (entry.text.startsWith("* BYE")) throw ImapException(entry.text)
+                val count = ImapProtocol.existsCount(entry.text)
+                if (count != null) {
+                    existsEvents++
+                    lastExistsAt = System.currentTimeMillis()
+                    if (count != baseline) {
+                        send("DONE")
+                        runCatching { readBlock(tag) }
+                        return count
+                    }
+                }
             }
         } catch (e: SocketTimeoutException) {
-            result = null
-        } finally {
-            socket?.let { it.soTimeout = READ_TIMEOUT_MS }
+            // the idle window closed with no change: end the IDLE cleanly
+            send("DONE")
+            runCatching { readBlock(tag) }
+            return null
         }
-        send("DONE")
-        readBlock(tag)
-        return result
     }
 
     fun fetchNewest(sequence: Int): NewMail? {
         val tag = nextTag()
         send("$tag FETCH $sequence (UID X-GM-MSGID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
-        val block = readBlock(tag)
-        return ImapProtocol.parseNewMail(block)
+        return ImapProtocol.parseNewMail(readBlock(tag))
     }
+
+    fun transcriptTail(count: Int = 40): String =
+        synchronized(transcript) { transcript.toList().takeLast(count).joinToString("\n") }
 
     private fun nextTag(): String = "a" + (++tagCounter)
 
@@ -108,54 +146,99 @@ class ImapClient(
         val stream = output ?: throw ImapException("not connected")
         stream.write((line + "\r\n").toByteArray(Charsets.UTF_8))
         stream.flush()
+        note("C: " + if (line.contains("AUTHENTICATE")) "AUTHENTICATE XOAUTH2 <hidden>" else line)
     }
 
-    private fun readLine(): String {
-        val stream = input ?: throw ImapException("not connected")
+    private fun note(line: String) {
+        synchronized(transcript) {
+            transcript.addLast(if (line.length > 220) line.take(220) + "…" else line)
+            while (transcript.size > TRANSCRIPT_LINES) transcript.removeFirst()
+        }
+    }
+
+    private fun startReader() {
+        val thread = Thread({
+            try {
+                while (true) {
+                    val line = readLineRaw() ?: break
+                    var literal: String? = null
+                    val match = LITERAL.find(line)
+                    if (match != null) {
+                        val size = match.groupValues[1].toIntOrNull() ?: 0
+                        if (size > 0) literal = readBytes(size)
+                    }
+                    serverLines++
+                    note("S: " + line)
+                    if (line.startsWith("* BYE") || line.contains(" EXISTS")) Logs.add("imap", line.take(160))
+                    queue.offer(Entry(line, literal))
+                }
+            } catch (e: Throwable) {
+                if (!closed) {
+                    note("reader: " + Logs.describe(e))
+                    Logs.add("imap", "reader stopped: " + Logs.describe(e))
+                }
+            }
+            queue.offer(Entry(EOF))
+        }, "imap-reader")
+        thread.isDaemon = true
+        thread.start()
+    }
+
+    private fun readLineRaw(): String? {
+        val stream = input ?: return null
         val builder = StringBuilder()
         while (true) {
             val byte = stream.read()
-            if (byte == -1) throw ImapException("connection closed")
+            if (byte == -1) return null
             if (byte == '\n'.code) break
             if (byte != '\r'.code) builder.append(byte.toChar())
         }
         return builder.toString()
     }
 
-    private fun readBlock(tag: String): String {
+    private fun readBytes(size: Int): String {
         val stream = input ?: throw ImapException("not connected")
+        val buffer = ByteArray(size)
+        var read = 0
+        while (read < size) {
+            val count = stream.read(buffer, read, size - read)
+            if (count == -1) throw ImapException("connection closed")
+            read += count
+        }
+        return String(buffer, Charsets.UTF_8)
+    }
+
+    private fun nextEntry(deadline: Long): Entry {
+        val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
+        val entry = queue.poll(remaining, TimeUnit.MILLISECONDS)
+            ?: throw SocketTimeoutException("no server response in " + remaining + "ms")
+        if (entry.text === EOF) throw ImapException("connection closed by server")
+        return entry
+    }
+
+    private fun nextLine(timeoutMs: Long): String = nextEntry(System.currentTimeMillis() + timeoutMs).text
+
+    private fun readBlock(tag: String, timeoutMs: Long = COMMAND_TIMEOUT_MS): String {
         val builder = StringBuilder()
+        val deadline = System.currentTimeMillis() + timeoutMs
         while (true) {
-            val line = readLine()
-            builder.append(line).append("\r\n")
-            if (ImapProtocol.isTagged(line, tag, "OK")) return builder.toString()
-            if (ImapProtocol.isTagged(line, tag, "NO") || ImapProtocol.isTagged(line, tag, "BAD")) {
-                throw ImapException(line)
+            val entry = nextEntry(deadline)
+            builder.append(entry.text).append("\r\n")
+            entry.literal?.let { builder.append(it) }
+            if (ImapProtocol.isTagged(entry.text, tag, "OK")) return builder.toString()
+            if (ImapProtocol.isTagged(entry.text, tag, "NO") || ImapProtocol.isTagged(entry.text, tag, "BAD")) {
+                throw ImapException(entry.text)
             }
-            if (line.startsWith("+")) {
+            if (entry.text.startsWith("+")) {
                 // AUTHENTICATE error challenge: answer with an empty line to get the tagged NO.
                 send("")
-                continue
-            }
-            val literal = Regex("\\{(\\d+)\\}$").find(line)
-            if (literal != null) {
-                val size = literal.groupValues[1].toIntOrNull() ?: 0
-                if (size > 0) {
-                    val buffer = ByteArray(size)
-                    var read = 0
-                    while (read < size) {
-                        val count = stream.read(buffer, read, size - read)
-                        if (count == -1) throw ImapException("connection closed")
-                        read += count
-                    }
-                    builder.append(String(buffer, Charsets.UTF_8))
-                }
             }
         }
     }
 
     override fun close() {
-        runCatching { send("${nextTag()} LOGOUT") }
+        closed = true
+        runCatching { send(nextTag() + " LOGOUT") }
         runCatching { socket?.close() }
         socket = null
         input = null
@@ -164,6 +247,10 @@ class ImapClient(
 
     companion object {
         private const val CONNECT_TIMEOUT_MS = 20000
-        private const val READ_TIMEOUT_MS = 20000
+        private const val COMMAND_TIMEOUT_MS = 30000L
+        private const val IDLE_START_TIMEOUT_MS = 30000L
+        private const val TRANSCRIPT_LINES = 80
+        private const val EOF = "___eof___"
+        private val LITERAL = Regex("\\{(\\d+)}$")
     }
 }

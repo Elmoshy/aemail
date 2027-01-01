@@ -70,6 +70,31 @@ class MailRepository(
         withToken { token -> load("SENT", pageToken, token) }
     }
 
+    suspend fun archiveList(pageToken: String? = null): Page = io {
+        withToken { token -> loadQuery(ARCHIVE_QUERY, pageToken, token) }
+    }
+
+    suspend fun spamList(pageToken: String? = null): Page = io {
+        withToken { token -> load("SPAM", pageToken, token) }
+    }
+
+    private suspend fun loadQuery(query: String, pageToken: String?, token: String): Page {
+        val (ids, next) = GmailApi.listByQuery(token, query, pageToken)
+        return Page(fetchAll(ids, token), next)
+    }
+
+    private suspend fun fetchAll(ids: List<String>, token: String): List<MailItem> = coroutineScope {
+        ids.chunked(8).flatMap { chunk ->
+            chunk.map { id ->
+                async(Dispatchers.IO) {
+                    runCatching { GmailMapper.toItem(GmailApi.getMessage(token, id)) }
+                        .onFailure { Logs.add("gmail", "message $id: " + Logs.describe(it)) }
+                        .getOrNull()
+                }
+            }.awaitAll()
+        }
+    }.filterNotNull()
+
     private suspend fun load(label: String, pageToken: String?, token: String): Page {
         val (ids, next) = GmailApi.listIds(token, label, pageToken, null)
         val items = coroutineScope {
@@ -104,6 +129,10 @@ class MailRepository(
 
     suspend fun archive(id: String): Result<Unit> = runCatching {
         io { withToken { token -> GmailApi.modify(token, id, emptyList(), listOf("INBOX")) } }
+    }
+
+    suspend fun spam(id: String): Result<Unit> = runCatching {
+        io { withToken { token -> GmailApi.modify(token, id, listOf("SPAM"), listOf("INBOX")) } }
     }
 
     suspend fun trash(id: String): Result<Unit> = runCatching {
@@ -144,4 +173,9 @@ class MailRepository(
     }
 
     fun accountEmail(): String? = auth.email() ?: settings.accountEmail
+
+    companion object {
+        /** Everything that left the inbox and is not trashed or marked spam. */
+        const val ARCHIVE_QUERY = "-in:inbox -in:trash -in:spam -in:sent"
+    }
 }

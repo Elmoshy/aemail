@@ -1,6 +1,7 @@
 package com.aemail.app
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -12,12 +13,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
 import com.aemail.app.ui.AEMailTheme
@@ -28,6 +26,10 @@ import com.aemail.app.ui.MailViewModel
 class MainActivity : ComponentActivity() {
 
     private val vm: MailViewModel by viewModels()
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleUtil.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,6 +84,13 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
 
+            LaunchedEffect(state.recreate) {
+                if (state.recreate) {
+                    vm.recreateHandled()
+                    recreate()
+                }
+            }
+
             LaunchedEffect(state.signedIn) {
                 if (state.signedIn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     notificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -89,16 +98,14 @@ class MainActivity : ComponentActivity() {
             }
 
             AEMailTheme(mode = state.themeMode) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    AppRoot(
-                        vm = vm,
-                        onSignIn = {
-                            vm.markSigningIn()
-                            runCatching { signInLauncher.launch(vm.signInIntent()) }
-                                .onFailure { vm.onSignInFailed(it.localizedMessage) }
-                        }
-                    )
-                }
+                AppRoot(
+                    vm = vm,
+                    onSignIn = {
+                        vm.markSigningIn()
+                        runCatching { signInLauncher.launch(vm.signInIntent()) }
+                            .onFailure { vm.onSignInFailed(it.localizedMessage) }
+                    }
+                )
             }
         }
     }

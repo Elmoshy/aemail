@@ -1,11 +1,16 @@
 package com.aemail.app
 
 import android.app.Application
+import android.content.Context
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.aemail.app.mail.Logs
 
 class App : Application() {
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(LocaleUtil.wrap(base))
+    }
 
     override fun onCreate() {
         super.onCreate()

@@ -8,7 +8,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +80,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -110,7 +114,7 @@ fun AppRoot(vm: MailViewModel, onSignIn: () -> Unit) {
         }
     }
 
-    BackHandler(enabled = state.selectionMode) { vm.toggleSelectionMode() }
+    BackHandler(enabled = state.selectionMode) { vm.exitSelection() }
     BackHandler(enabled = !state.selectionMode && state.screen != Screen.INBOX && state.screen != Screen.SENT) {
         vm.back()
     }
@@ -258,68 +262,93 @@ private fun SignInScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHostState) {
-    val isSent = state.screen == Screen.SENT
-    val isTrash = state.screen == Screen.TRASH
-    val rows = when {
-        isSent -> state.sent
-        isTrash -> state.trash
+    val screen = state.screen
+    val rows = when (screen) {
+        Screen.SENT -> state.sent
+        Screen.TRASH -> state.trash
+        Screen.ARCHIVE -> state.archive
+        Screen.SPAM -> state.spam
         else -> state.inbox
     }
-    val nextPage = when {
-        isSent -> state.sentNext
-        isTrash -> state.trashNext
+    val nextPage = when (screen) {
+        Screen.SENT -> state.sentNext
+        Screen.TRASH -> state.trashNext
+        Screen.ARCHIVE -> state.archiveNext
+        Screen.SPAM -> state.spamNext
         else -> state.inboxNext
     }
     val hasMore = !nextPage.isNullOrBlank()
+    val titleRes = when (screen) {
+        Screen.SENT -> R.string.sent
+        Screen.TRASH -> R.string.trash
+        Screen.ARCHIVE -> R.string.archive_screen
+        Screen.SPAM -> R.string.spam
+        else -> R.string.inbox
+    }
+    val emptyRes = when (screen) {
+        Screen.SENT -> R.string.empty_sent
+        Screen.TRASH -> R.string.empty_trash
+        Screen.ARCHIVE -> R.string.empty_archive
+        Screen.SPAM -> R.string.empty_spam
+        else -> R.string.empty_inbox
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        text = if (state.selectionMode) {
-                            stringResource(R.string.selected_count, state.selected.size)
-                        } else {
-                            stringResource(
-                                when {
-                                    isSent -> R.string.sent
-                                    isTrash -> R.string.trash
-                                    else -> R.string.inbox
-                                }
-                            )
-                        },
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    if (state.selectionMode) {
-                        IconButton(onClick = { vm.toggleSelectionMode() }) {
+            if (state.selectionMode) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.selected_count, state.selected.size),
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { vm.exitSelection() }) {
                             Icon(Icons.Default.Close, contentDescription = stringResource(R.string.back))
                         }
-                    }
-                },
-                actions = {
-                    if (state.selectionMode) {
-                        TextButton(onClick = { vm.selectAll() }) {
-                            Text(stringResource(R.string.select_all))
+                    },
+                    actions = {
+                        IconButton(onClick = { vm.selectAll() }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_select_all),
+                                contentDescription = stringResource(R.string.select_all)
+                            )
                         }
-                    } else {
+                        IconButton(onClick = { vm.archiveSelected() }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_archive),
+                                contentDescription = stringResource(R.string.archive)
+                            )
+                        }
+                        IconButton(onClick = { vm.trashSelected() }) {
+                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
+                        }
+                        IconButton(onClick = { vm.spamSelected() }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_spam),
+                                contentDescription = stringResource(R.string.spam_action)
+                            )
+                        }
+                    }
+                )
+            } else {
+                CenterAlignedTopAppBar(
+                    title = { Text(stringResource(titleRes), style = MaterialTheme.typography.titleLarge) },
+                    actions = {
                         IconButton(onClick = { vm.refresh() }) {
                             Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh))
-                        }
-                        IconButton(onClick = { vm.toggleSelectionMode() }) {
-                            Icon(Icons.Default.Check, contentDescription = stringResource(R.string.select))
                         }
                         IconButton(onClick = { vm.openSettings() }) {
                             Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings))
                         }
                     }
-                }
-            )
+                )
+            }
         },
         floatingActionButton = {
-            if (!isTrash) {
+            if (!state.selectionMode && screen != Screen.TRASH && screen != Screen.SPAM) {
                 ExtendedFloatingActionButton(
                     onClick = { vm.composeNew() },
                     icon = { Icon(Icons.Default.Edit, contentDescription = null) },
@@ -328,41 +357,41 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
             }
         },
         bottomBar = {
-            if (state.selectionMode) {
-                BottomAppBar {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        TextButton(onClick = { vm.archiveSelected() }) {
-                            Text(stringResource(R.string.archive))
-                        }
-                        TextButton(onClick = { vm.trashSelected() }) {
-                            Text(stringResource(R.string.delete))
-                        }
-                        TextButton(onClick = { vm.markReadSelected() }) {
-                            Text(stringResource(R.string.mark_read))
-                        }
-                    }
-                }
-            } else {
             NavigationBar {
                 NavigationBarItem(
-                    selected = !isSent && !isTrash,
+                    selected = screen == Screen.INBOX,
                     onClick = { vm.showInbox() },
                     icon = { Icon(Icons.Default.Email, contentDescription = null) },
                     label = { Text(stringResource(R.string.inbox)) }
                 )
                 NavigationBarItem(
-                    selected = isSent,
+                    selected = screen == Screen.SENT,
                     onClick = { vm.showSent() },
                     icon = { Icon(Icons.Default.Send, contentDescription = null) },
                     label = { Text(stringResource(R.string.sent)) }
                 )
                 NavigationBarItem(
-                    selected = isTrash,
+                    selected = screen == Screen.ARCHIVE,
+                    onClick = { vm.showArchive() },
+                    icon = {
+                        Icon(painterResource(R.drawable.ic_archive), contentDescription = null)
+                    },
+                    label = { Text(stringResource(R.string.archive_screen)) }
+                )
+                NavigationBarItem(
+                    selected = screen == Screen.SPAM,
+                    onClick = { vm.showSpam() },
+                    icon = {
+                        Icon(painterResource(R.drawable.ic_spam), contentDescription = null)
+                    },
+                    label = { Text(stringResource(R.string.spam)) }
+                )
+                NavigationBarItem(
+                    selected = screen == Screen.TRASH,
                     onClick = { vm.showTrash() },
                     icon = { Icon(Icons.Default.Delete, contentDescription = null) },
                     label = { Text(stringResource(R.string.trash)) }
                 )
-            }
             }
         }
     ) { padding ->
@@ -373,46 +402,43 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
                 onRefresh = { vm.refresh() },
                 modifier = Modifier.fillMaxWidth().weight(1f)
             ) {
-            when {
-                state.loading && rows.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                state.error != null && rows.isEmpty() -> Unit
-                rows.isEmpty() -> EmptyState(
-                    title = stringResource(
-                        when {
-                            isSent -> R.string.empty_sent
-                            isTrash -> R.string.empty_trash
-                            else -> R.string.empty_inbox
+                when {
+                    state.loading && rows.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    state.error != null && rows.isEmpty() -> Unit
+                    rows.isEmpty() -> EmptyState(
+                        title = stringResource(emptyRes),
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                    else -> LazyColumn(Modifier.fillMaxSize()) {
+                        items(rows, key = { it.id }) { item ->
+                            MailRow(
+                                item = item,
+                                selectionMode = state.selectionMode,
+                                selected = state.selected.contains(item.id),
+                                onClick = {
+                                    if (state.selectionMode) vm.toggleSelected(item.id) else vm.open(item.id)
+                                },
+                                onLongClick = {
+                                    if (state.selectionMode) vm.toggleSelected(item.id) else vm.startSelection(item.id)
+                                }
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                         }
-                    ),
-                    modifier = Modifier.align(Alignment.Center)
-                )
-                else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(rows, key = { it.id }) { item ->
-                        MailRow(
-                            item = item,
-                            selectionMode = state.selectionMode,
-                            selected = state.selected.contains(item.id),
-                            onClick = {
-                                if (state.selectionMode) vm.toggleSelected(item.id) else vm.open(item.id)
-                            }
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                    }
-                    if (hasMore) {
-                        item {
-                            TextButton(
-                                onClick = { vm.loadMore() },
-                                modifier = Modifier.fillMaxWidth().padding(8.dp)
-                            ) {
-                                Text(
-                                    if (state.loadingMore) stringResource(R.string.loading)
-                                    else stringResource(R.string.load_more)
-                                )
+                        if (hasMore) {
+                            item {
+                                TextButton(
+                                    onClick = { vm.loadMore() },
+                                    modifier = Modifier.fillMaxWidth().padding(8.dp)
+                                ) {
+                                    Text(
+                                        if (state.loadingMore) stringResource(R.string.loading)
+                                        else stringResource(R.string.load_more)
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
             }
         }
     }
@@ -450,14 +476,16 @@ private fun ErrorCard(message: String?, onRetry: () -> Unit, onDismiss: () -> Un
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun MailRow(
     item: MailItem,
     selectionMode: Boolean,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
         leadingContent = if (selectionMode) {
             { Checkbox(checked = selected, onCheckedChange = { onClick() }) }
         } else {
@@ -804,22 +832,33 @@ private fun SettingsScreen(state: UiState, vm: MailViewModel) {
             HorizontalDivider()
 
             SectionTitle(stringResource(R.string.theme))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(stringResource(R.string.theme), Modifier.weight(1f))
-                TextButton(onClick = { vm.cycleTheme() }) {
-                    Text(
-                        when (state.themeMode) {
-                            Settings.THEME_LIGHT -> stringResource(R.string.theme_light)
-                            Settings.THEME_DARK -> stringResource(R.string.theme_dark)
-                            Settings.THEME_AMOLED -> stringResource(R.string.theme_amoled)
-                            else -> stringResource(R.string.theme_system)
-                        }
-                    )
-                }
-            }
+            SegmentedRow(
+                options = listOf(
+                    Settings.THEME_SYSTEM to stringResource(R.string.theme_system),
+                    Settings.THEME_LIGHT to stringResource(R.string.theme_light),
+                    Settings.THEME_DARK to stringResource(R.string.theme_dark),
+                    Settings.THEME_AMOLED to stringResource(R.string.theme_amoled)
+                ),
+                selected = state.themeMode,
+                onSelect = { vm.setTheme(it) }
+            )
+
+            SectionTitle(stringResource(R.string.language))
+            Text(
+                text = stringResource(R.string.language_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+            SegmentedRow(
+                options = listOf(
+                    Settings.LANG_AUTO to stringResource(R.string.lang_auto),
+                    Settings.LANG_AR to stringResource(R.string.lang_ar),
+                    Settings.LANG_EN to stringResource(R.string.lang_en)
+                ),
+                selected = state.language,
+                onSelect = { vm.setLanguage(it) }
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -905,6 +944,54 @@ private fun LogsScreen(state: UiState, vm: MailViewModel) {
                     .padding(16.dp),
                 style = MaterialTheme.typography.bodySmall
             )
+        }
+    }
+}
+
+@Composable
+private fun SegmentedRow(
+    options: List<Pair<Int, String>>,
+    selected: Int,
+    onSelect: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        options.forEach { (value, label) ->
+            val active = value == selected
+            val container by animateColorAsState(
+                targetValue = if (active) MaterialTheme.colorScheme.surface else Color.Transparent,
+                label = "segmentContainer"
+            )
+            val content by animateColorAsState(
+                targetValue = if (active) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                label = "segmentContent"
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .background(container)
+                    .clickable { onSelect(value) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    color = content,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

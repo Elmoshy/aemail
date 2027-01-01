@@ -34,6 +34,24 @@ object GmailApi {
         return ids to next
     }
 
+    fun listByQuery(token: String, query: String, pageToken: String?): Pair<List<String>, String?> {
+        val url = StringBuilder("$BASE/messages?maxResults=40")
+        url.append("&q=").append(URLEncoder.encode(query, "UTF-8"))
+        if (!pageToken.isNullOrBlank()) {
+            url.append("&pageToken=").append(URLEncoder.encode(pageToken, "UTF-8"))
+        }
+        val json = JSONObject(request("GET", url.toString(), token, null))
+        val array = json.optJSONArray("messages")
+        val ids = ArrayList<String>()
+        if (array != null) {
+            for (index in 0 until array.length()) {
+                val id = json.optJSONObject(index)?.optString("id").orEmpty()
+                if (id.isNotEmpty()) ids.add(id)
+            }
+        }
+        return ids to json.optString("nextPageToken").takeIf { it.isNotBlank() }
+    }
+
     fun getMessage(token: String, id: String): JSONObject =
         JSONObject(request("GET", "$BASE/messages/$id?format=full", token, null))
 

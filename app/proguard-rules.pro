@@ -1,4 +1,3 @@
-# Keep Retrofit/Gson models intact
--keepattributes Signature, InnerClasses, EnclosingMethod
--keep class com.litemail.app.data.remote.** { *; }
--keep class com.litemail.app.data.model.** { *; }
+# Nothing reflective in this app: no JSON model classes, no Retrofit.
+-dontwarn org.json.**
+-keepclassmembers class * implements android.os.Parcelable { *; }

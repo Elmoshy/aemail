@@ -1,24 +1,11 @@
-# Gradle / Android Studio
+*.iml
 .gradle/
-build/
-app/build/
 local.properties
 .idea/
-*.iml
+build/
 captures/
-.externalNativeBuild/
-.cxx/
-
-# Signing / Secrets
+.externalNativeBuild
+.cxx
 *.jks
 *.keystore
-app/google-services.json
-push-backend/service-account*.json
-.env
-
-# Node
-push-backend/node_modules/
-
-# OS
-.DS_Store
-Thumbs.db
+keystore.properties

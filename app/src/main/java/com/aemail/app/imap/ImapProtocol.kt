@@ -1,0 +1,78 @@
+package com.aemail.app.imap
+
+import com.aemail.app.mail.Rfc2047
+import java.util.Base64
+
+data class NewMail(
+    val gmailId: String?,
+    val from: String,
+    val subject: String
+)
+
+/** Pure IMAP response parsing, unit-testable on the JVM. */
+object ImapProtocol {
+
+    fun xoauth2(user: String, token: String): String {
+        val raw = "user=" + user + "\u0001auth=Bearer " + token + "\u0001\u0001"
+        return Base64.getEncoder().encodeToString(raw.toByteArray(Charsets.UTF_8))
+    }
+
+    fun existsCount(line: String): Int? {
+        val trimmed = line.trim()
+        if (!trimmed.startsWith("*")) return null
+        val match = Regex("^\\*\\s+(\\d+)\\s+EXISTS$").find(trimmed) ?: return null
+        return match.groupValues[1].toIntOrNull()
+    }
+
+    fun isTagged(line: String, tag: String, code: String): Boolean {
+        val trimmed = line.trim()
+        if (!trimmed.startsWith("$tag ")) return false
+        return trimmed.substring(tag.length + 1).trim().startsWith(code, ignoreCase = true)
+    }
+
+    fun headerValue(block: String, name: String): String? = headers(block)[name.lowercase()]
+
+    fun headers(block: String): Map<String, String> {
+        val result = LinkedHashMap<String, String>()
+        var current: String? = null
+        for (line in block.split("\r\n")) {
+            if (line.isEmpty()) {
+                current = null
+                continue
+            }
+            if ((line.startsWith(" ") || line.startsWith("\t")) && current != null) {
+                result[current] = (result[current] ?: "") + " " + line.trim()
+                continue
+            }
+            val index = line.indexOf(':')
+            if (index <= 0) {
+                current = null
+                continue
+            }
+            val key = line.substring(0, index).trim().lowercase()
+            val value = line.substring(index + 1).trim()
+            result[key] = if (result.containsKey(key)) (result[key] ?: "") + " " + value else value
+            current = key
+        }
+        return result
+    }
+
+    fun parseNewMail(block: String): NewMail? {
+        val fields = headers(block)
+        val from = fields["from"]?.let { Rfc2047.decode(it) }
+        val subject = fields["subject"]?.let { Rfc2047.decode(it) }
+        if (from == null && subject == null) return null
+        val gmailId = Regex("X-GM-MSGID\\s+(\\d+)").find(block)?.groupValues?.get(1)
+        return NewMail(
+            gmailId = gmailId,
+            from = displayName(from.orEmpty()),
+            subject = subject.orEmpty()
+        )
+    }
+
+    fun displayName(from: String): String {
+        val open = from.indexOf('<')
+        val name = if (open > 0) from.substring(0, open).trim().trim('"') else from.trim()
+        return name.ifBlank { from.trim() }
+    }
+}

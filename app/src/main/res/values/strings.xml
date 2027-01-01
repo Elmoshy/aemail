@@ -1,5 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Æ Mail</string>
-    <string name="new_mail_channel_name">New Mail</string>
-    <string name="new_mail_channel_desc">Instant push notifications for incoming Gmail messages</string>
+
+    <string name="channel_mail">بريد جديد</string>
+    <string name="channel_mail_desc">إشعار لما يوصل ميل جديد</string>
+    <string name="channel_service">البوش شغّال</string>
+    <string name="channel_service_desc">إشعار ثابت بيوضح إن التطبيق متابع بريدك في الخلفية</string>
+
+    <string name="sign_in_title">Æ Mail</string>
+    <string name="sign_in_sub">بريدك من جوجل. خفيف، سريع، من غير سيرفر في النص.</string>
+    <string name="sign_in_button">الدخول بجوجل</string>
+    <string name="sign_in_note">التطبيق بيقرأ ويبعت من حسابك انت بس. مفيش بيانات بتعدّي على أي سيرفر تاني.</string>
+    <string name="sign_in_failed">فشل تسجيل الدخول</string>
+
+    <string name="inbox">الصندوق</string>
+    <string name="sent">المرسل</string>
+    <string name="settings">الإعدادات</string>
+    <string name="compose">رسالة جديدة</string>
+    <string name="refresh">تحديث</string>
+    <string name="loading">بيحمّل…</string>
+    <string name="load_more">تحميل المزيد</string>
+    <string name="retry">حاول تاني</string>
+    <string name="empty_inbox">مفيش رسائل في الصندوق</string>
+    <string name="empty_sent">مفيش رسائل مرسلة</string>
+
+    <string name="back">رجوع</string>
+    <string name="reply">رد</string>
+    <string name="archive">أرشفة</string>
+    <string name="delete">حذف</string>
+    <string name="mark_unread">علّم كغير مقروء</string>
+    <string name="unknown_sender">مرسل غير معروف</string>
+    <string name="no_subject">(بدون موضوع)</string>
+    <string name="attachments">مرفقات</string>
+
+    <string name="to">إلى</string>
+    <string name="subject">الموضوع</string>
+    <string name="message_body">الرسالة</string>
+    <string name="send">إرسال</string>
+    <string name="sending">بيتبعت…</string>
+    <string name="sent_ok">اتبعتت</string>
+    <string name="send_failed">الإرسال فشل</string>
+    <string name="need_recipient">اكتب عنوان المرسل إليه</string>
+
+    <string name="account">الحساب</string>
+    <string name="sign_out">تسجيل الخروج</string>
+    <string name="push_section">البوش</string>
+    <string name="push_title">إشعارات فورية</string>
+    <string name="push_desc">اتصال IMAP دائم، إشعار أول ما يوصل ميل</string>
+    <string name="push_battery_title">تشغيل في الخلفية</string>
+    <string name="push_battery_desc">اسمح للتطبيق يشتغل من غير ما النظام يوقفه</string>
+    <string name="push_battery_button">اسمح بالتشغيل الدائم</string>
+    <string name="push_connecting">بيتصل بجيميل…</string>
+    <string name="push_connected">متابع بريدك</string>
+    <string name="push_offline">الشبكة واقعة، بيحاول تاني…</string>
+    <string name="push_needs_permission">محتاج إذن قراءة البريد كامل عشان البوش يشتغل</string>
+    <string name="push_scope_help">البوش محتاج إذن إضافي على حساب جوجل (قراءة البريد كامل). لو الإذن مش متاح في الكونسول، فعّله من OAuth consent screen.</string>
+
+    <string name="theme">المظهر</string>
+    <string name="theme_system">حسب النظام</string>
+    <string name="theme_light">فاتح</string>
+    <string name="theme_dark">غامق</string>
+
+    <string name="version">الإصدار</string>
+    <string name="error_generic">حصل خطأ</string>
+    <string name="dismiss">تم</string>
 </resources>

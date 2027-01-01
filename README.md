@@ -1,17 +1,45 @@
 # Æ Mail (`aemail`)
 
-Ultra-lightweight, zero-ads native Android **Gmail** client built for instant 1-click sign-in and zero-battery push notifications.
+عميل جيميل أندرويد صغير جدًا: Kotlin + Compose، من غير باك-إند، من غير Pub/Sub، من غير إعلانات.
 
-- **Stack:** Kotlin · Jetpack Compose · Material 3 (Material You + Dark Mode) · Room · Gmail REST API v1 · FCM Push
-- **Package ID:** `com.aemail.app`
-- **App Name:** `Æ Mail`
+- **اسم الحزمة:** `com.aemail.app`
+- **أقل إصدار:** أندرويد 8 (API 26) — الهدف API 35
+- **البناء:** GitHub Actions فقط → APK release موقّع ومنشور في Releases
 
-## Build APK via GitHub Actions
+## الشاشات
 
-Every push to `main` (or manual run under **Actions → Build Æ Mail APK**) automatically builds `AE-Mail-debug.apk` and uploads it as an artifact.
+1. **الصندوق** (Inbox) — آخر الرسائل، تحميل المزيد.
+2. **المرسل** (Sent).
+3. **عرض رسالة** — HTML من غير جافاسكريبت ومن غير تحميل صور بعيدة، مع رد/أرشفة/حذف.
+4. **كتابة رسالة** — جديدة أو رد.
+5. **الإعدادات** — الحساب، تشغيل/إيقاف البوش، إذن التشغيل في الخلفية، المظهر (فاتح/غامق/حسب النظام).
 
-## Setup (OAuth + Instant Push)
+الواجهة عربي أول واتجاه RTL، ودارك و لايت.
 
-See [SETUP_GUIDE.md](SETUP_GUIDE.md) for:
-1. 1-click Google OAuth2 sign-in (`com.aemail.app` + SHA-1)
-2. Zero-battery Push (`Gmail Pub/Sub → push-backend → high-priority FCM`)
+## البوش
+
+`PushService` فورجراوند سيرفس بيفتح اتصال IMAP واحد على `imap.gmail.com:993`، مصادقة **XOAUTH2** بنفس توكن جوجل (من غير باسورد)، وبعدين `SELECT INBOX` و `IDLE`.
+
+- إشعار أول ما يوصل ميل جديد، وبيجيب From/Subject من `BODY.PEEK[HEADER.FIELDS ...]` (من غير ما يعلّم الرسالة كمقروءة).
+- `X-GM-MSGID` بيتبعت مع الإشعار عشان يفتح الرسالة نفسها في التطبيق.
+- إعادة اتصال بـbackoff من 5 ثواني لحد 5 دقايق، و`DONE` + `IDLE` كل 25 دقيقة عشان الاتصال ما يتقفلش.
+- بيقف لوحده لو المستخدم قفل البوش من الإعدادات.
+- بيرجع يشتغل بعد إعادة تشغيل الموبايل (`BootReceiver`).
+
+**مهم:** جوجل بتطلب سكوب `https://mail.google.com/` لـIMAP/SMTP. توكن `gmail.modify` مش بيشتغل مع IMAP.
+لازم السكوب ده يكون مضاف في **OAuth consent screen → Data access** في نفس المشروع، والتطبيق بيطلبه أول مرة لما البوش يشتغل (موافقة واحدة). من غير كده البوش هيقول "محتاج إذن" وباقي التطبيق هيشتغل عادي.
+
+## الخصوصية
+
+مفيش سيرفر في النص. التطبيق بيكلم جوجل مباشرة (`gmail.googleapis.com` و`imap.gmail.com`)، والصور البعيدة في الرسائل مش بتتحمل.
+
+## البناء
+
+كل push على `main` بيشغّل `.github/workflows/build.yml`:
+
+1. `gradle test` — تيستات وحدة لمنطق بناء MIME وتفكيك ردود IMAP.
+2. `gradle assembleRelease` — R8 + shrinkResources.
+3. قياس حجم الـAPK وطبعه في ملخص التشغيل.
+4. نشر `AE-Mail.apk` في [Releases](../../releases/latest).
+
+التوقيع بياخد `KEYSTORE_BASE64` + `KEYSTORE_PASSWORD` + `KEY_ALIAS` + `KEY_PASSWORD` من أسرار الريبو (نفس الـkeystore اللي بيطابق SHA-1 بتاع OAuth client).

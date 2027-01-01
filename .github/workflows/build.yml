@@ -1,18 +1,19 @@
-name: Build AE Mail APK
+name: Build AE Mail
 
 on:
   push:
     branches: [ main ]
-  pull_request:
-    branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -38,23 +39,43 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ae-apps.jks"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/ae-apps.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No KEYSTORE_BASE64 secret, the release APK will be unsigned"
           fi
 
-      - name: Build Debug APK
+      - name: Unit tests
+        run: gradle test --no-daemon --stacktrace
+
+      - name: Build release APK (R8)
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle assembleRelease --no-daemon --stacktrace
 
-      - name: Rename APK
+      - name: Collect APK and report size
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/AE-Mail-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/AE-Mail.apk
+          ls -l dist/AE-Mail.apk
+          SIZE=$(stat -c%s dist/AE-Mail.apk)
+          echo "APK size: $SIZE bytes ($(awk "BEGIN{printf \"%.1f\", $SIZE/1048576}") MB)" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload AE Mail Debug APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AE-Mail-debug-apk
-          path: dist/AE-Mail-debug.apk
-          retention-days: 30
+          name: AE-Mail-release-apk
+          path: dist/AE-Mail.apk
+          retention-days: 90
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest dist/AE-Mail.apk --clobber
+          else
+            gh release create latest dist/AE-Mail.apk \
+              --title "Æ Mail" \
+              --notes "Release build from run ${{ github.run_number }}."
+          fi

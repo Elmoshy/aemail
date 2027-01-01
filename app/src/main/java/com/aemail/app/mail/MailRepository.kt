@@ -62,6 +62,10 @@ class MailRepository(
         withToken { token -> load("INBOX", pageToken, token) }
     }
 
+    suspend fun trashList(pageToken: String? = null): Page = io {
+        withToken { token -> load("TRASH", pageToken, token) }
+    }
+
     suspend fun sent(pageToken: String? = null): Page = io {
         withToken { token -> load("SENT", pageToken, token) }
     }
@@ -104,6 +108,14 @@ class MailRepository(
 
     suspend fun trash(id: String): Result<Unit> = runCatching {
         io { withToken { token -> GmailApi.trash(token, id) } }
+    }
+
+    suspend fun restore(id: String): Result<Unit> = runCatching {
+        io { withToken { token -> GmailApi.modify(token, id, listOf("INBOX"), listOf("TRASH")) } }
+    }
+
+    suspend fun deleteForever(id: String): Result<Unit> = runCatching {
+        io { withToken { token -> GmailApi.deleteForever(token, id) } }
     }
 
     suspend fun send(

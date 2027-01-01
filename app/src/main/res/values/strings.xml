@@ -32,6 +32,14 @@
     <string name="archive">أرشفة</string>
     <string name="delete">حذف</string>
     <string name="mark_unread">علّم كغير مقروء</string>
+    <string name="mark_read">تعليم كمقروء</string>
+    <string name="select">تحديد</string>
+    <string name="select_all">تحديد الكل</string>
+    <string name="selected_count">%1$d محدد</string>
+    <string name="trash">المهملات</string>
+    <string name="empty_trash">مفيش رسائل في المهملات</string>
+    <string name="restore">استرجاع</string>
+    <string name="delete_forever">حذف نهائي</string>
     <string name="unknown_sender">مرسل غير معروف</string>
     <string name="no_subject">(بدون موضوع)</string>
     <string name="attachments">مرفقات</string>
@@ -63,7 +71,10 @@
     <string name="theme_system">حسب النظام</string>
     <string name="theme_light">فاتح</string>
     <string name="theme_dark">غامق</string>
+    <string name="theme_amoled">أسود (AMOLED)</string>
 
+    <string name="diagnostics">تشخيص البوش</string>
+    <string name="grant_scope">منح إذن البريد</string>
     <string name="version">الإصدار</string>
     <string name="error_generic">حصل خطأ</string>
     <string name="error_title">تفاصيل الخطأ</string>

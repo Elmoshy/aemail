@@ -24,6 +24,30 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(KEY_SCOPE_PROMPTED, false)
         set(value) = prefs.edit().putBoolean(KEY_SCOPE_PROMPTED, value).apply()
 
+    var pushStatus: String?
+        get() = prefs.getString(KEY_PUSH_STATUS, null)
+        set(value) = prefs.edit().putString(KEY_PUSH_STATUS, value).apply()
+
+    var pushLastConnectAt: Long
+        get() = prefs.getLong(KEY_PUSH_CONNECT_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_PUSH_CONNECT_AT, value).apply()
+
+    var pushLastError: String?
+        get() = prefs.getString(KEY_PUSH_ERROR, null)
+        set(value) = prefs.edit().putString(KEY_PUSH_ERROR, value).apply()
+
+    var pushLastNotifyAt: Long
+        get() = prefs.getLong(KEY_PUSH_NOTIFY_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_PUSH_NOTIFY_AT, value).apply()
+
+    var pushLastNotifyText: String?
+        get() = prefs.getString(KEY_PUSH_NOTIFY_TEXT, null)
+        set(value) = prefs.edit().putString(KEY_PUSH_NOTIFY_TEXT, value).apply()
+
+    var pushLastUid: Long
+        get() = prefs.getLong(KEY_PUSH_UID, 0L)
+        set(value) = prefs.edit().putLong(KEY_PUSH_UID, value).apply()
+
     fun clearAccount() {
         prefs.edit().remove(KEY_EMAIL).apply()
     }
@@ -32,10 +56,17 @@ class Settings(context: Context) {
         const val THEME_SYSTEM = 0
         const val THEME_LIGHT = 1
         const val THEME_DARK = 2
+        const val THEME_AMOLED = 3
 
         private const val KEY_EMAIL = "account_email"
         private const val KEY_PUSH = "push_enabled"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_SCOPE_PROMPTED = "imap_scope_prompted"
+        private const val KEY_PUSH_STATUS = "push_status"
+        private const val KEY_PUSH_CONNECT_AT = "push_connect_at"
+        private const val KEY_PUSH_ERROR = "push_error"
+        private const val KEY_PUSH_NOTIFY_AT = "push_notify_at"
+        private const val KEY_PUSH_NOTIFY_TEXT = "push_notify_text"
+        private const val KEY_PUSH_UID = "push_last_uid"
     }
 }

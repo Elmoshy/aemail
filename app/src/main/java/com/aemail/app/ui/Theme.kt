@@ -78,10 +78,23 @@ fun AEMailTheme(mode: Int, content: @Composable () -> Unit) {
         else -> isSystemInDarkTheme()
     }
     val context = LocalContext.current
-    val scheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         if (dark) DarkColors else LightColors
+    }
+    val scheme = if (mode == Settings.THEME_AMOLED) {
+        base.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color(0xFF070707),
+            surfaceContainer = Color(0xFF0C0C0C),
+            surfaceContainerHigh = Color(0xFF141414),
+            surfaceContainerHighest = Color(0xFF1C1C1C)
+        )
+    } else {
+        base
     }
     MaterialTheme(colorScheme = scheme, typography = AETypography, content = content)
 }

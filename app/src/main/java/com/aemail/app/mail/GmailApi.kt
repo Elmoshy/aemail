@@ -51,6 +51,10 @@ object GmailApi {
         request("POST", "$BASE/messages/$id/modify", token, body.toString())
     }
 
+    fun deleteForever(token: String, id: String) {
+        request("DELETE", "$BASE/messages/$id", token, null)
+    }
+
     fun trash(token: String, id: String) {
         request("POST", "$BASE/messages/$id/trash", token, "{}")
     }

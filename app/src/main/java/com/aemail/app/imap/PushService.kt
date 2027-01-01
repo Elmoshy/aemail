@@ -19,6 +19,7 @@ import com.aemail.app.R
 import com.aemail.app.auth.AuthException
 import com.aemail.app.auth.GoogleAuthManager
 import com.aemail.app.mail.GmailApi
+import com.aemail.app.mail.Logs
 import com.aemail.app.mail.GmailMapper
 import com.aemail.app.mail.OtpDetector
 import com.aemail.app.settings.Settings
@@ -50,6 +51,7 @@ class PushService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        Settings(this).pushStatus = "starting"
         startAsForeground(getString(R.string.push_connecting))
         if (loop?.isActive != true) {
             loop = scope.launch { runLoop() }
@@ -68,27 +70,46 @@ class PushService : Service() {
 
     private suspend fun runLoop() {
         val settings = Settings(this)
-        var backoff = 5000L
+        var backoff = 2000L
 
         while (scope.isActive) {
             if (!settings.pushEnabled) {
+                settings.pushStatus = "off"
                 stopSelf()
                 return
             }
             val email = auth.email()
             if (email.isNullOrBlank()) {
-                stopSelf()
-                return
+                settings.pushStatus = "no_account"
+                settings.pushLastError = "no signed-in account with the full mail scope"
+                Logs.add("push", "no account with mail scope, waiting")
+                updateStatus(getString(R.string.push_needs_permission))
+                delay(120000L)
+                continue
             }
             try {
                 val token = auth.imapToken()
                 val imap = ImapClient(email, token)
                 client = imap
+                settings.pushStatus = "connecting"
                 imap.connect()
                 imap.login()
-                var count = imap.selectInbox()
-                backoff = 5000L
+                val box = imap.selectInbox()
+                var count = box.exists
+                backoff = 2000L
+                settings.pushStatus = "connected"
+                settings.pushLastConnectAt = System.currentTimeMillis()
+                settings.pushLastError = null
+                Logs.add("push", "idle session started for $email, inbox=$count, uidNext=${box.uidNext}")
                 updateStatus(getString(R.string.push_connected))
+
+                // anything that arrived while we were disconnected
+                val lastUid = settings.pushLastUid
+                if (lastUid > 0L && box.uidNext > 0L && box.uidNext - 1 > lastUid && box.exists > 0) {
+                    val missed = runCatching { imap.fetchNewest(box.exists) }.getOrNull()
+                    if (missed != null) notifyMail(missed)
+                }
+                if (box.uidNext > 0L) settings.pushLastUid = box.uidNext - 1
                 while (scope.isActive) {
                     val fresh = imap.idleForNewMail(count, IDLE_TIMEOUT_MS)
                     if (fresh != null) {
@@ -99,14 +120,19 @@ class PushService : Service() {
                 }
                 imap.close()
             } catch (e: AuthException) {
+                settings.pushStatus = "needs_permission"
+                settings.pushLastError = e.message ?: "permission required"
+                Logs.add("push", "auth failed: " + (e.message ?: ""))
                 updateStatus(getString(R.string.push_needs_permission))
-                delay(20000L)
-                stopSelf()
-                return
+                notifyProblem(getString(R.string.push_needs_permission))
+                delay(300000L)
             } catch (e: Exception) {
+                settings.pushStatus = "offline"
+                settings.pushLastError = Logs.describe(e)
+                Logs.add("push", Logs.describe(e))
                 updateStatus(getString(R.string.push_offline))
                 delay(backoff)
-                backoff = (backoff * 2).coerceAtMost(300000L)
+                backoff = (backoff * 2).coerceAtMost(60000L)
             } finally {
                 runCatching { client?.close() }
                 client = null
@@ -196,6 +222,26 @@ class PushService : Service() {
         }
 
         manager.notify(key, builder.build())
+        val settings = Settings(this)
+        settings.pushLastNotifyAt = System.currentTimeMillis()
+        settings.pushLastNotifyText = title + " — " + subject
+        mail.uid?.let { settings.pushLastUid = it }
+        Logs.add("push", "notified: " + title)
+    }
+
+    private fun notifyProblem(text: String) {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (!canNotify()) return
+        val notification = NotificationCompat.Builder(this, App.CHANNEL_SERVICE)
+            .setSmallIcon(R.drawable.ic_stat_mail)
+            .setContentTitle(getString(R.string.push_section))
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(appIntent())
+            .build()
+        manager.notify(SERVICE_ID, notification)
     }
 
     /** Reads the message text through Gmail (same account, no third party) and looks for a code. */
@@ -228,7 +274,7 @@ class PushService : Service() {
         const val ACTION_START = "com.aemail.app.push.START"
         const val ACTION_STOP = "com.aemail.app.push.STOP"
         private const val SERVICE_ID = 1001
-        private const val IDLE_TIMEOUT_MS = 25 * 60 * 1000
+        private const val IDLE_TIMEOUT_MS = 4 * 60 * 1000
 
         fun start(context: Context) {
             val intent = Intent(context, PushService::class.java).setAction(ACTION_START)

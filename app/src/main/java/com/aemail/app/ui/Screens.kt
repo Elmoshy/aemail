@@ -8,6 +8,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,11 +30,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -41,6 +44,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -106,7 +110,10 @@ fun AppRoot(vm: MailViewModel, onSignIn: () -> Unit) {
         }
     }
 
-    BackHandler(enabled = state.screen != Screen.INBOX && state.screen != Screen.SENT) { vm.back() }
+    BackHandler(enabled = state.selectionMode) { vm.toggleSelectionMode() }
+    BackHandler(enabled = !state.selectionMode && state.screen != Screen.INBOX && state.screen != Screen.SENT) {
+        vm.back()
+    }
 
     if (!state.signedIn) {
         SignInScreen(
@@ -191,7 +198,10 @@ private fun SignInScreen(
                 onClick = onSignIn,
                 enabled = !signingIn,
                 shape = RoundedCornerShape(28.dp),
-                color = BrandColors.googleButtonSurface,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 2.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
@@ -212,7 +222,7 @@ private fun SignInScreen(
                         text = stringResource(
                             if (needsMailScope) R.string.scope_needed_button else R.string.sign_in_button
                         ),
-                        color = BrandColors.googleButtonContent,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Medium,
                         style = MaterialTheme.typography.labelLarge
                     )
@@ -249,8 +259,18 @@ private fun SignInScreen(
 @Composable
 private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHostState) {
     val isSent = state.screen == Screen.SENT
-    val rows = if (isSent) state.sent else state.inbox
-    val hasMore = !(if (isSent) state.sentNext else state.inboxNext).isNullOrBlank()
+    val isTrash = state.screen == Screen.TRASH
+    val rows = when {
+        isSent -> state.sent
+        isTrash -> state.trash
+        else -> state.inbox
+    }
+    val nextPage = when {
+        isSent -> state.sentNext
+        isTrash -> state.trashNext
+        else -> state.inboxNext
+    }
+    val hasMore = !nextPage.isNullOrBlank()
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -258,31 +278,74 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
             CenterAlignedTopAppBar(
                 title = {
                     Text(
-                        stringResource(if (isSent) R.string.sent else R.string.inbox),
+                        text = if (state.selectionMode) {
+                            stringResource(R.string.selected_count, state.selected.size)
+                        } else {
+                            stringResource(
+                                when {
+                                    isSent -> R.string.sent
+                                    isTrash -> R.string.trash
+                                    else -> R.string.inbox
+                                }
+                            )
+                        },
                         style = MaterialTheme.typography.titleLarge
                     )
                 },
-                actions = {
-                    IconButton(onClick = { vm.refresh() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh))
+                navigationIcon = {
+                    if (state.selectionMode) {
+                        IconButton(onClick = { vm.toggleSelectionMode() }) {
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.back))
+                        }
                     }
-                    IconButton(onClick = { vm.openSettings() }) {
-                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings))
+                },
+                actions = {
+                    if (state.selectionMode) {
+                        TextButton(onClick = { vm.selectAll() }) {
+                            Text(stringResource(R.string.select_all))
+                        }
+                    } else {
+                        IconButton(onClick = { vm.refresh() }) {
+                            Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh))
+                        }
+                        IconButton(onClick = { vm.toggleSelectionMode() }) {
+                            Icon(Icons.Default.Check, contentDescription = stringResource(R.string.select))
+                        }
+                        IconButton(onClick = { vm.openSettings() }) {
+                            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings))
+                        }
                     }
                 }
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { vm.composeNew() },
-                icon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                text = { Text(stringResource(R.string.compose)) }
-            )
+            if (!isTrash) {
+                ExtendedFloatingActionButton(
+                    onClick = { vm.composeNew() },
+                    icon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                    text = { Text(stringResource(R.string.compose)) }
+                )
+            }
         },
         bottomBar = {
+            if (state.selectionMode) {
+                BottomAppBar {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(onClick = { vm.archiveSelected() }) {
+                            Text(stringResource(R.string.archive))
+                        }
+                        TextButton(onClick = { vm.trashSelected() }) {
+                            Text(stringResource(R.string.delete))
+                        }
+                        TextButton(onClick = { vm.markReadSelected() }) {
+                            Text(stringResource(R.string.mark_read))
+                        }
+                    }
+                }
+            } else {
             NavigationBar {
                 NavigationBarItem(
-                    selected = !isSent,
+                    selected = !isSent && !isTrash,
                     onClick = { vm.showInbox() },
                     icon = { Icon(Icons.Default.Email, contentDescription = null) },
                     label = { Text(stringResource(R.string.inbox)) }
@@ -293,6 +356,13 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
                     icon = { Icon(Icons.Default.Send, contentDescription = null) },
                     label = { Text(stringResource(R.string.sent)) }
                 )
+                NavigationBarItem(
+                    selected = isTrash,
+                    onClick = { vm.showTrash() },
+                    icon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                    label = { Text(stringResource(R.string.trash)) }
+                )
+            }
             }
         }
     ) { padding ->
@@ -307,12 +377,25 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
                 state.loading && rows.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 state.error != null && rows.isEmpty() -> Unit
                 rows.isEmpty() -> EmptyState(
-                    title = stringResource(if (isSent) R.string.empty_sent else R.string.empty_inbox),
+                    title = stringResource(
+                        when {
+                            isSent -> R.string.empty_sent
+                            isTrash -> R.string.empty_trash
+                            else -> R.string.empty_inbox
+                        }
+                    ),
                     modifier = Modifier.align(Alignment.Center)
                 )
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     items(rows, key = { it.id }) { item ->
-                        MailRow(item) { vm.open(item.id) }
+                        MailRow(
+                            item = item,
+                            selectionMode = state.selectionMode,
+                            selected = state.selected.contains(item.id),
+                            onClick = {
+                                if (state.selectionMode) vm.toggleSelected(item.id) else vm.open(item.id)
+                            }
+                        )
                         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                     }
                     if (hasMore) {
@@ -367,9 +450,19 @@ private fun ErrorCard(message: String?, onRetry: () -> Unit, onDismiss: () -> Un
 }
 
 @Composable
-private fun MailRow(item: MailItem, onClick: () -> Unit) {
+private fun MailRow(
+    item: MailItem,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
+        leadingContent = if (selectionMode) {
+            { Checkbox(checked = selected, onCheckedChange = { onClick() }) }
+        } else {
+            null
+        },
         headlineContent = {
             Text(
                 text = item.fromName.ifBlank { item.fromAddress },
@@ -456,9 +549,18 @@ private fun DetailScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHo
             if (detail != null) {
                 BottomAppBar {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { vm.reply() }) { Text(stringResource(R.string.reply)) }
-                        TextButton(onClick = { vm.markUnreadCurrent() }) {
-                            Text(stringResource(R.string.mark_unread))
+                        if (state.listScreen == Screen.TRASH) {
+                            TextButton(onClick = { vm.restoreCurrent() }) {
+                                Text(stringResource(R.string.restore))
+                            }
+                            TextButton(onClick = { vm.deleteForeverCurrent() }) {
+                                Text(stringResource(R.string.delete_forever))
+                            }
+                        } else {
+                            TextButton(onClick = { vm.reply() }) { Text(stringResource(R.string.reply)) }
+                            TextButton(onClick = { vm.markUnreadCurrent() }) {
+                                Text(stringResource(R.string.mark_unread))
+                            }
                         }
                     }
                 }
@@ -707,14 +809,33 @@ private fun SettingsScreen(state: UiState, vm: MailViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(stringResource(R.string.theme), Modifier.weight(1f))
-                TextButton(onClick = { vm.setTheme((state.themeMode + 1) % 3) }) {
+                TextButton(onClick = { vm.cycleTheme() }) {
                     Text(
                         when (state.themeMode) {
                             Settings.THEME_LIGHT -> stringResource(R.string.theme_light)
                             Settings.THEME_DARK -> stringResource(R.string.theme_dark)
+                            Settings.THEME_AMOLED -> stringResource(R.string.theme_amoled)
                             else -> stringResource(R.string.theme_system)
                         }
                     )
+                }
+            }
+
+            HorizontalDivider()
+
+            SectionTitle(stringResource(R.string.diagnostics))
+            Text(
+                text = state.diagnostics.ifBlank { stringResource(R.string.loading) },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Start) {
+                TextButton(onClick = { vm.refreshDiagnostics() }) {
+                    Text(stringResource(R.string.refresh))
+                }
+                TextButton(onClick = { vm.grantMailScope() }) {
+                    Text(stringResource(R.string.grant_scope))
                 }
             }
 

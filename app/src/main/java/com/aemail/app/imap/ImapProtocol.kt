@@ -6,7 +6,8 @@ import java.util.Base64
 data class NewMail(
     val gmailId: String?,
     val from: String,
-    val subject: String
+    val subject: String,
+    val uid: Long? = null
 )
 
 /** Pure IMAP response parsing, unit-testable on the JVM. */
@@ -63,10 +64,12 @@ object ImapProtocol {
         val subject = fields["subject"]?.let { Rfc2047.decode(it) }
         if (from == null && subject == null) return null
         val gmailId = Regex("X-GM-MSGID\\s+(\\d+)").find(block)?.groupValues?.get(1)
+        val uid = Regex("\\bUID\\s+(\\d+)").find(block)?.groupValues?.get(1)?.toLongOrNull()
         return NewMail(
             gmailId = gmailId,
             from = displayName(from.orEmpty()),
-            subject = subject.orEmpty()
+            subject = subject.orEmpty(),
+            uid = uid
         )
     }
 

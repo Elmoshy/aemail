@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Screen { INBOX, SENT, DETAIL, COMPOSE, SETTINGS, LOGS }
+enum class Screen { INBOX, SENT, TRASH, DETAIL, COMPOSE, SETTINGS, LOGS }
 
 data class UiState(
     val signedIn: Boolean = false,
@@ -31,6 +31,11 @@ data class UiState(
     val inboxNext: String? = null,
     val sent: List<MailItem> = emptyList(),
     val sentNext: String? = null,
+    val trash: List<MailItem> = emptyList(),
+    val trashNext: String? = null,
+    val diagnostics: String = "",
+    val selectionMode: Boolean = false,
+    val selected: Set<String> = emptySet(),
     val loading: Boolean = false,
     val loadingMore: Boolean = false,
     val detail: MailDetail? = null,
@@ -150,7 +155,50 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.sent.isEmpty()) loadSent()
     }
 
+    fun showTrash() {
+        _state.update { it.copy(screen = Screen.TRASH, listScreen = Screen.TRASH) }
+        loadTrash()
+    }
+
+    private fun loadTrash() {
+        if (!_state.value.signedIn) return
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true, error = null) }
+            runCatching { repository.trashList() }
+                .onSuccess { page ->
+                    _state.update { it.copy(trash = page.items, trashNext = page.next, loading = false) }
+                }
+                .onFailure { failure ->
+                    _state.update { it.copy(loading = false, error = fail(failure, "trash list")) }
+                }
+        }
+    }
+
+    fun refreshDiagnostics() {
+        val settings = Settings(getApplication())
+        val last = { millis: Long ->
+            if (millis <= 0L) "—" else java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.US)
+                .format(java.util.Date(millis))
+        }
+        val text = buildString {
+            append("الحساب: ").append(auth.email() ?: "غير مسجل").append('\n')
+            append("البوش مفعّل: ").append(if (settings.pushEnabled) "أيوه" else "لأ").append('\n')
+            append("حالة الخدمة: ").append(settings.pushStatus ?: "لم تبدأ").append('\n')
+            append("آخر اتصال ناجح: ").append(last(settings.pushLastConnectAt)).append('\n')
+            append("آخر خطأ: ").append(settings.pushLastError ?: "—").append('\n')
+            append("آخر إشعار: ").append(last(settings.pushLastNotifyAt)).append('\n')
+            append("آخر رسالة: ").append(settings.pushLastNotifyText ?: "—")
+        }
+        _state.update { it.copy(diagnostics = text) }
+    }
+
+    fun grantMailScope() {
+        settings.imapScopePrompted = false
+        requestMailScope(force = true)
+    }
+
     fun openSettings() {
+        refreshDiagnostics()
         _state.update { it.copy(screen = Screen.SETTINGS) }
     }
 
@@ -171,6 +219,7 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     fun refresh() {
         when (_state.value.screen) {
             Screen.SENT -> loadSent()
+            Screen.TRASH -> loadTrash()
             else -> loadInbox()
         }
     }
@@ -206,9 +255,9 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Asks once for the full-mail scope the IMAP push needs, separate from sign-in. */
-    private fun requestMailScope() {
+    private fun requestMailScope(force: Boolean = false) {
         if (!settings.pushEnabled) return
-        if (settings.imapScopePrompted) return
+        if (settings.imapScopePrompted && !force) return
         if (scopeRequestRunning) return
         scopeRequestRunning = true
         viewModelScope.launch {
@@ -264,9 +313,74 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleSelectionMode() {
+        _state.update {
+            if (it.selectionMode) it.copy(selectionMode = false, selected = emptySet())
+            else it.copy(selectionMode = true, selected = emptySet())
+        }
+    }
+
+    fun toggleSelected(id: String) {
+        _state.update {
+            val next = if (it.selected.contains(id)) it.selected - id else it.selected + id
+            it.copy(selected = next)
+        }
+    }
+
+    fun selectAll() {
+        _state.update { state ->
+            val rows = when (state.screen) {
+                Screen.SENT -> state.sent
+                Screen.TRASH -> state.trash
+                else -> state.inbox
+            }
+            state.copy(selected = rows.map { it.id }.toSet())
+        }
+    }
+
+    private fun finishSelection() {
+        _state.update { it.copy(selectionMode = false, selected = emptySet()) }
+    }
+
+    fun archiveSelected() {
+        val ids = _state.value.selected.toList()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            ids.forEach { id -> repository.archive(id) }
+            finishSelection()
+            _state.update { it.copy(notice = string(R.string.archive)) }
+            loadInbox()
+        }
+    }
+
+    fun trashSelected() {
+        val ids = _state.value.selected.toList()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            ids.forEach { id -> repository.trash(id) }
+            finishSelection()
+            _state.update { it.copy(notice = string(R.string.delete)) }
+            loadInbox()
+        }
+    }
+
+    fun markReadSelected() {
+        val ids = _state.value.selected.toList()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            ids.forEach { id -> repository.markRead(id, true) }
+            finishSelection()
+            loadInbox()
+        }
+    }
+
     fun open(id: String) {
         if (id.isBlank()) return
-        val list = if (_state.value.screen == Screen.SENT) Screen.SENT else Screen.INBOX
+        val list = when (_state.value.screen) {
+            Screen.SENT -> Screen.SENT
+            Screen.TRASH -> Screen.TRASH
+            else -> Screen.INBOX
+        }
         _state.update {
             it.copy(screen = Screen.DETAIL, listScreen = list, detail = null, detailLoading = true, error = null)
         }
@@ -382,6 +496,30 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun restoreCurrent() {
+        val id = _state.value.detail?.item?.id ?: return
+        viewModelScope.launch {
+            repository.restore(id)
+                .onSuccess {
+                    _state.update { it.copy(screen = Screen.TRASH, detail = null, notice = string(R.string.restore)) }
+                    loadTrash()
+                }
+                .onFailure { failure -> _state.update { it.copy(error = fail(failure, "restore")) } }
+        }
+    }
+
+    fun deleteForeverCurrent() {
+        val id = _state.value.detail?.item?.id ?: return
+        viewModelScope.launch {
+            repository.deleteForever(id)
+                .onSuccess {
+                    _state.update { it.copy(screen = Screen.TRASH, detail = null, notice = string(R.string.delete)) }
+                    loadTrash()
+                }
+                .onFailure { failure -> _state.update { it.copy(error = fail(failure, "delete")) } }
+        }
+    }
+
     fun markUnreadCurrent() {
         val id = _state.value.detail?.item?.id ?: return
         viewModelScope.launch {
@@ -406,6 +544,16 @@ class MailViewModel(application: Application) : AndroidViewModel(application) {
     fun setTheme(mode: Int) {
         settings.themeMode = mode
         _state.update { it.copy(themeMode = mode) }
+    }
+
+    fun cycleTheme() {
+        val next = when (_state.value.themeMode) {
+            Settings.THEME_SYSTEM -> Settings.THEME_LIGHT
+            Settings.THEME_LIGHT -> Settings.THEME_DARK
+            Settings.THEME_DARK -> Settings.THEME_AMOLED
+            else -> Settings.THEME_SYSTEM
+        }
+        setTheme(next)
     }
 
     fun signOut() {

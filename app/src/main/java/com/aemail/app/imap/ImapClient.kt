@@ -10,6 +10,8 @@ import javax.net.ssl.SSLSocketFactory
 
 class ImapException(message: String) : IOException(message)
 
+data class MailboxInfo(val exists: Int, val uidNext: Long)
+
 /**
  * Minimal IMAP client: SSL, XOAUTH2, SELECT INBOX, IDLE and a header fetch.
  * Only what a push notification needs, so the app stays small.
@@ -32,6 +34,7 @@ class ImapClient(
         ssl.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
         ssl.soTimeout = CONNECT_TIMEOUT_MS
         ssl.startHandshake()
+        runCatching { ssl.keepAlive = true }
         socket = ssl
         input = BufferedInputStream(ssl.inputStream)
         output = ssl.outputStream
@@ -47,12 +50,14 @@ class ImapClient(
         readBlock(tag)
     }
 
-    fun selectInbox(): Int {
+    fun selectInbox(): MailboxInfo {
         val tag = nextTag()
         send("$tag SELECT INBOX")
         val block = readBlock(tag)
-        val match = Regex("^\\*\\s+(\\d+)\\s+EXISTS", RegexOption.MULTILINE).find(block)
-        return match?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val exists = Regex("^\\*\\s+(\\d+)\\s+EXISTS", RegexOption.MULTILINE)
+            .find(block)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val uidNext = Regex("UIDNEXT\\s+(\\d+)").find(block)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        return MailboxInfo(exists, uidNext)
     }
 
     /**

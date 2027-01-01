@@ -33,7 +33,8 @@ class ImapProtocolTest {
             ")\r\n"
         val mail = ImapProtocol.parseNewMail(block)
         assertNotNull(mail)
-        assertEquals("1827364655", mail?.gmailId)
+        // the IMAP id is decimal, the Gmail API id is the same number in hex
+        assertEquals("6ceb5f2f", mail?.gmailId)
         assertEquals("Ahmed", mail?.from)
         assertEquals("رسالة جديدة", mail?.subject)
     }

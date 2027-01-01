@@ -31,7 +31,7 @@ object OtpDetector {
 
     fun find(text: String): String? {
         if (text.isBlank()) return null
-        val normalized = normalizeDigits(text)
+        val normalized = joinGroupedDigits(normalizeDigits(text))
         val lower = normalized.lowercase()
 
         val anchors = keywordPositions(lower)
@@ -91,6 +91,48 @@ object OtpDetector {
         if (value.length != 4) return false
         val number = value.toIntOrNull() ?: return false
         return number in 1900..2100
+    }
+
+    /**
+     * "442 118" and "442-118" are one code: a short run of digits split by spaces or
+     * dashes is joined when the whole run is 4 to 8 digits.
+     */
+    private fun joinGroupedDigits(text: String): String {
+        val out = StringBuilder(text.length)
+        var index = 0
+        while (index < text.length) {
+            if (!text[index].isDigit()) {
+                out.append(text[index])
+                index++
+                continue
+            }
+            var cursor = index
+            val digits = StringBuilder()
+            var sawSeparator = false
+            while (cursor < text.length) {
+                val char = text[cursor]
+                if (char.isDigit()) {
+                    digits.append(char)
+                    cursor++
+                } else if ((char == ' ' || char == '-' || char == '\u00A0' || char == '\u2011') &&
+                    digits.isNotEmpty() && cursor + 1 < text.length && text[cursor + 1].isDigit()
+                ) {
+                    sawSeparator = true
+                    cursor++
+                } else {
+                    break
+                }
+            }
+            while (cursor > index && !text[cursor - 1].isDigit()) cursor--
+            val grouped = sawSeparator && digits.length in 4..8
+            if (grouped) {
+                out.append(digits)
+            } else {
+                out.append(text, index, cursor)
+            }
+            index = cursor
+        }
+        return out.toString()
     }
 
     private fun normalizeDigits(text: String): String {

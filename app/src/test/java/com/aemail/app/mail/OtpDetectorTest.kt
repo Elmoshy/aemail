@@ -22,6 +22,26 @@ class OtpDetectorTest {
     }
 
     @Test
+    fun joinsDigitsSplitBySpaces() {
+        assertEquals("442118", OtpDetector.find("Your code is 442 118"))
+    }
+
+    @Test
+    fun joinsDigitsSplitByDashes() {
+        assertEquals("442118", OtpDetector.find("Your verification code is 442-118"))
+    }
+
+    @Test
+    fun joinsArabicIndicDigitsSplitBySpaces() {
+        assertEquals("774220", OtpDetector.find("رمز التحقق: ٧٧٤ ٢٢٠"))
+    }
+
+    @Test
+    fun keepsAShortCode() {
+        assertEquals("4417", OtpDetector.find("رمز الدخول 4417"))
+    }
+
+    @Test
     fun ignoresYears() {
         assertNull(OtpDetector.find("Your code policy changed for 2026"))
     }

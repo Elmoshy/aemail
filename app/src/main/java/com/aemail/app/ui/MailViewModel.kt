@@ -47,7 +47,7 @@ data class UiState(
     val consent: Intent? = null,
     val needsMailScope: Boolean = false,
     val pushEnabled: Boolean = true,
-    val themeMode: Int = 0,
+    val themeMode: Int = Settings.THEME_DARK,
     val logText: String = ""
 )
 

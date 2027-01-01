@@ -17,7 +17,7 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_PUSH, value).apply()
 
     var themeMode: Int
-        get() = prefs.getInt(KEY_THEME, THEME_SYSTEM)
+        get() = prefs.getInt(KEY_THEME, THEME_DARK)
         set(value) = prefs.edit().putInt(KEY_THEME, value).apply()
 
     var imapScopePrompted: Boolean

@@ -7,9 +7,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -20,6 +22,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
 import com.aemail.app.ui.AEMailTheme
 import com.aemail.app.ui.AppRoot
+import com.aemail.app.settings.Settings
 import com.aemail.app.ui.MailViewModel
 
 class MainActivity : ComponentActivity() {
@@ -62,6 +65,21 @@ class MainActivity : ComponentActivity() {
                     runCatching { consentLauncher.launch(intent) }
                     vm.consentHandled()
                 }
+            }
+
+            val darkTheme = when (state.themeMode) {
+                Settings.THEME_LIGHT -> false
+                Settings.THEME_DARK -> true
+                else -> isSystemInDarkTheme()
+            }
+            LaunchedEffect(darkTheme) {
+                val transparent = android.graphics.Color.TRANSPARENT
+                val style = if (darkTheme) {
+                    SystemBarStyle.dark(transparent)
+                } else {
+                    SystemBarStyle.light(transparent, transparent)
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
 
             LaunchedEffect(state.signedIn) {

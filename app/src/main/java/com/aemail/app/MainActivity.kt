@@ -28,7 +28,8 @@ class MainActivity : ComponentActivity() {
     private val vm: MailViewModel by viewModels()
 
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(LocaleUtil.wrap(newBase))
+        val wrapped = runCatching { LocaleUtil.wrap(newBase) }.getOrDefault(newBase)
+        super.attachBaseContext(wrapped)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -9,19 +9,31 @@ import com.aemail.app.mail.Logs
 class App : Application() {
 
     override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(LocaleUtil.wrap(base))
+        val wrapped = runCatching { LocaleUtil.wrap(base) }.getOrDefault(base)
+        super.attachBaseContext(wrapped)
+        // A crash before onCreate would leave no trace, so the log starts here.
+        runCatching {
+            Logs.init(base)
+            installCrashHandler()
+        }
     }
 
-    override fun onCreate() {
-        super.onCreate()
-        Logs.init(this)
-        com.aemail.app.imap.PushWatchdogReceiver.schedule(this)
+    private fun installCrashHandler() {
+        if (crashHandlerInstalled) return
+        crashHandlerInstalled = true
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             Logs.add("crash", Logs.stack(error))
             previous?.uncaughtException(thread, error)
         }
-        createChannels()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        Logs.init(this)
+        installCrashHandler()
+        runCatching { com.aemail.app.imap.PushWatchdogReceiver.schedule(this) }
+        runCatching { createChannels() }
     }
 
     private fun createChannels() {
@@ -51,6 +63,9 @@ class App : Application() {
     }
 
     companion object {
+        @Volatile
+        private var crashHandlerInstalled = false
+
         const val CHANNEL_MAIL = "mail"
         const val CHANNEL_SERVICE = "service"
     }

@@ -16,7 +16,7 @@ object Logs {
     private var file: File? = null
 
     fun init(context: Context) {
-        if (file == null) file = File(context.applicationContext.filesDir, "aemail.log")
+        if (file == null) file = File(context.filesDir, "aemail.log")
     }
 
     @Synchronized

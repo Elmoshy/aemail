@@ -5,7 +5,13 @@ import android.content.res.Configuration
 import com.aemail.app.settings.Settings
 import java.util.Locale
 
-/** Applies the language picked in Settings to any context that shows text. */
+/**
+ * Applies the language picked in Settings to any context that shows text.
+ *
+ * It runs from attachBaseContext, where an Application has no applicationContext
+ * yet, so it reads the preference straight off the context it was given and never
+ * throws: a language preference must not be able to stop the app from starting.
+ */
 object LocaleUtil {
 
     fun localeFor(mode: Int): Locale? = when (mode) {
@@ -15,7 +21,8 @@ object LocaleUtil {
     }
 
     fun wrap(context: Context): Context {
-        val locale = localeFor(Settings(context).language) ?: return context
+        val mode = Settings.languageOf(context)
+        val locale = localeFor(mode) ?: return context
         Locale.setDefault(locale)
         val config = Configuration(context.resources.configuration)
         config.setLocale(locale)

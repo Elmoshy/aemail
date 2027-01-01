@@ -6,7 +6,7 @@ import android.content.SharedPreferences
 class Settings(context: Context) {
 
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences("aemail", Context.MODE_PRIVATE)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     var accountEmail: String?
         get() = prefs.getString(KEY_EMAIL, null)
@@ -101,6 +101,14 @@ class Settings(context: Context) {
         const val THEME_LIGHT = 1
         const val THEME_DARK = 2
         const val THEME_AMOLED = 3
+
+        const val PREFS = "aemail"
+
+        /** Safe to call from attachBaseContext, where applicationContext is still null. */
+        fun languageOf(context: Context): Int = runCatching {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(KEY_LANGUAGE, LANG_AUTO)
+        }.getOrDefault(LANG_AUTO)
 
         const val LANG_AUTO = 0
         const val LANG_AR = 1

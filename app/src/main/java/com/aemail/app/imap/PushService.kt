@@ -47,7 +47,8 @@ class PushService : Service() {
     private var client: ImapClient? = null
 
     override fun attachBaseContext(base: Context) {
-        super.attachBaseContext(LocaleUtil.wrap(base))
+        val wrapped = runCatching { LocaleUtil.wrap(base) }.getOrDefault(base)
+        super.attachBaseContext(wrapped)
     }
 
     override fun onCreate() {

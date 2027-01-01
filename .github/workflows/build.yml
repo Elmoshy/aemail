@@ -68,7 +68,21 @@ jobs:
           path: dist/AE-Mail.apk
           retention-days: 90
 
+      - name: Check this is the newest commit on main
+        id: newest
+        run: |
+          REMOTE=$(git ls-remote origin refs/heads/main | cut -f1)
+          HEAD=$(git rev-parse HEAD)
+          echo "remote=$REMOTE head=$HEAD"
+          if [ "$REMOTE" = "$HEAD" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::A newer commit is on main, skipping the release upload"
+          fi
+
       - name: Publish release
+        if: steps.newest.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

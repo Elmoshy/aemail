@@ -153,6 +153,21 @@ class ImapClient(
         return ImapProtocol.splitFetchBlock(block).mapNotNull { ImapProtocol.parseNewMail(it) }
     }
 
+    /** The text of every message in a range, in one round trip. */
+    fun fetchTexts(fromSequence: Int, toSequence: Int): Map<Int, String> {
+        if (toSequence < fromSequence) return emptyMap()
+        val tag = nextTag()
+        send("$tag FETCH $fromSequence:$toSequence BODY.PEEK[TEXT]")
+        val block = readBlock(tag)
+        val result = LinkedHashMap<Int, String>()
+        for (chunk in ImapProtocol.splitFetchBlock(block)) {
+            val sequence = ImapProtocol.sequenceOf(chunk) ?: continue
+            val literal = chunk.substringAfter("}\r\n", "")
+            if (literal.isNotBlank()) result[sequence] = literal
+        }
+        return result
+    }
+
     /** The message text straight from IMAP: no quota, no second id to get wrong. */
     fun fetchText(sequence: Int, maxChars: Int = 4000): String? {
         val tag = nextTag()

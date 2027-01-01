@@ -84,6 +84,13 @@ object ImapProtocol {
         return chunks
     }
 
+    fun sequenceOf(chunk: String): Int? {
+        val line = chunk.lineSequence().firstOrNull { it.startsWith("* ") } ?: return null
+        val parts = line.trim().split(' ')
+        if (parts.size < 3 || parts[2] != "FETCH") return null
+        return parts[1].toIntOrNull()
+    }
+
     fun parseNewMail(block: String): NewMail? {
         val fields = headers(block)
         val from = fields["from"]?.let { Rfc2047.decode(it) }

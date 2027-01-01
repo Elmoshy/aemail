@@ -188,6 +188,18 @@ class PushService : Service() {
                                     "push",
                                     "EXISTS to last notification: " + (System.currentTimeMillis() - seenAt) + "ms"
                                 )
+                                // one more round trip fills in the text and the code for the whole burst
+                                val texts = runCatching { imap.fetchTexts(from, fresh) }.getOrDefault(emptyMap())
+                                for (mail in mails) {
+                                    val sequence = mail.sequence ?: continue
+                                    val raw = texts[sequence] ?: continue
+                                    val body = bodyFromRaw(mail, raw) ?: continue
+                                    postMailNotification(mail, body)
+                                }
+                                Logs.add(
+                                    "push",
+                                    "EXISTS to last upgrade: " + (System.currentTimeMillis() - seenAt) + "ms"
+                                )
                             }
                         }
                     }
@@ -316,6 +328,7 @@ class PushService : Service() {
         // the notification is already on screen; the text upgrade never holds up the next one
         scope.launch {
             val body = runCatching { withTimeout(8000L) { fetchBody(mail) } }.getOrNull() ?: return@launch
+            if (body.text == null && body.code == null) return@launch
             postMailNotification(mail, body)
         }
     }
@@ -331,13 +344,7 @@ class PushService : Service() {
             }.onFailure { Logs.add("push", "body via gmail failed: " + Logs.describe(it)) }
                 .getOrDefault("")
         }
-        if (text.isBlank()) {
-            // second way to the same text: IMAP itself, no quota and no second id to get wrong
-            val sequence = mail.sequence
-            if (sequence != null) {
-                text = runCatching { client?.fetchText(sequence) }.getOrNull().orEmpty()
-            }
-        }
+
         val clean = text
             .replace(Regex("[ \\t]+"), " ")
             .replace(Regex("\\n{3,}"), "\n\n")
@@ -346,6 +353,24 @@ class PushService : Service() {
         val code = OtpDetector.find(mail.subject + "\n" + clean)
         Logs.add("push", "body " + clean.length + " chars, code=" + (code ?: "none"))
         return Body(clean.ifBlank { null }, code)
+    }
+
+    /** Text straight from the IMAP body: quoted-printable undone, base64 left to Gmail. */
+    private fun bodyFromRaw(mail: NewMail, raw: String): Body? {
+        val decoded = raw
+            .replace(Regex("=\\r?\\n"), "")
+            .replace(Regex("=[0-9A-Fa-f]{2}")) { match ->
+                runCatching { match.value.drop(1).toInt(16).toChar().toString() }.getOrDefault(" ")
+            }
+        val clean = decoded
+            .replace(Regex("[ \\t]+"), " ")
+            .replace(Regex("\\n{3,}"), "\n\n")
+            .trim()
+            .take(BODY_CHARS)
+        if (clean.isBlank()) return null
+        val code = OtpDetector.find(mail.subject + "\n" + clean)
+        Logs.add("push", "imap body " + clean.length + " chars, code=" + (code ?: "none"))
+        return Body(clean, code)
     }
 
     private suspend fun postMailNotification(mail: NewMail, body: Body?) {

@@ -541,22 +541,11 @@ private fun ListScreen(state: UiState, vm: MailViewModel, snackbar: SnackbarHost
             }
         }
         if (state.busy) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shadowElevation = 6.dp
-                ) {
-                    Box(Modifier.padding(28.dp)) {
-                        CircularProgressIndicator(modifier = Modifier.size(44.dp), strokeWidth = 4.dp)
-                    }
-                }
-            }
+            // One big spinner on the bare surface: no scrim, no card, no fill.
+            CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.Center).size(64.dp),
+                strokeWidth = 5.dp
+            )
         }
         }
     }
